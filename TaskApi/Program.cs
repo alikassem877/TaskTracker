@@ -349,6 +349,83 @@ app.MapGet("/health", async (
             statusCode: StatusCodes.Status503ServiceUnavailable);
 });
 
+// GET: Paginated users with task counts (Admin only)
+app.MapGet("/api/admin/users", async (
+    AppDbContext db,
+    int? page,
+    int? pageSize,
+    CancellationToken cancellationToken) =>
+{
+    var currentPage = page ?? 1;
+    var currentPageSize = Math.Clamp(pageSize ?? 10, 1, 50);
+
+    if (currentPage < 1)
+        return Results.BadRequest("Page must be positive.");
+
+    var totalCount = await db.Users.CountAsync(cancellationToken);
+
+    var users = await db.Users
+        .OrderByDescending(user => user.Id)
+        .Skip((currentPage - 1) * currentPageSize)
+        .Take(currentPageSize)
+        .Select(user => new
+        {
+            user.Id,
+            user.Email,
+            user.Role,
+            taskCount = db.Tasks.Count(task => task.UserId == user.Id)
+        })
+        .ToListAsync(cancellationToken);
+
+    return Results.Ok(new
+    {
+        items = users,
+        page = currentPage,
+        pageSize = currentPageSize,
+        totalCount
+    });
+})
+.RequireAuthorization("AdminOnly");
+
+// PUT: Update a user's role (Admin only)
+app.MapPut("/api/admin/users/{id:int}/role", async (
+    int id,
+    UpdateUserRoleRequest request,
+    ClaimsPrincipal currentUser,
+    AppDbContext db,
+    CancellationToken cancellationToken) =>
+{
+    if (request.Role is not ("User" or "Admin"))
+        return Results.BadRequest("Role must be User or Admin.");
+
+    var currentUserId = GetUserId(currentUser);
+
+    if (id == currentUserId && request.Role == "User")
+        return Results.BadRequest("Administrators cannot demote themselves.");
+
+    var user = await db.Users
+        .FirstOrDefaultAsync(user => user.Id == id, cancellationToken);
+
+    if (user is null)
+        return Results.NotFound();
+
+    if (user.Role == "Admin" && request.Role == "User")
+    {
+        var adminCount = await db.Users
+            .CountAsync(user => user.Role == "Admin", cancellationToken);
+
+        if (adminCount <= 1)
+            return Results.BadRequest("Cannot demote the last administrator.");
+    }
+
+    user.Role = request.Role;
+
+    await db.SaveChangesAsync(cancellationToken);
+
+    return Results.NoContent();
+})
+.RequireAuthorization("AdminOnly");
+
 app.Run();
 
 public partial class Program { }

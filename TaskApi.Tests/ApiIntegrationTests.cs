@@ -1,6 +1,9 @@
 using System.Net.Http.Json;
 using System.Text.Json;
 using System.Net;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using TaskTracker.Data;
 
 public class ApiIntegrationTests : IAsyncLifetime
 {
@@ -662,6 +665,95 @@ public async Task Register_WithDuplicateEmail_ReturnsConflict()
     Assert.Equal(HttpStatusCode.Created, firstResponse.StatusCode);
     Assert.Equal(HttpStatusCode.Conflict, secondResponse.StatusCode);
 }
+
+
+[Fact]
+public async Task GetAdminUsers_WithoutToken_ReturnsUnauthorized()
+{
+    var response = await _client.GetAsync(
+    "/api/admin/users?page=1&pageSize=50");
+
+    Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+}
+
+[Fact]
+public async Task GetAdminUsers_AsNormalUser_ReturnsForbidden()
+{
+    var email = $"normal-{Guid.NewGuid()}@example.com";
+    const string password = "StrongPassword123!";
+
+    await _client.PostAsJsonAsync(
+        "/api/auth/register",
+        new { Email = email, Password = password });
+
+    var login = await _client.PostAsJsonAsync(
+        "/api/auth/login",
+        new { Email = email, Password = password });
+
+    var loginData = await login.Content.ReadFromJsonAsync<JsonElement>();
+    var token = loginData.GetProperty("token").GetString();
+
+    _client.DefaultRequestHeaders.Authorization =
+        new System.Net.Http.Headers.AuthenticationHeaderValue(
+            "Bearer", token);
+
+    var response = await _client.GetAsync(
+    "/api/admin/users?page=1&pageSize=50");
+
+    Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+}
+
+[Fact]
+public async Task GetAdminUsers_AsAdmin_ReturnsUsersWithTaskCounts()
+{
+    var email = $"admin-{Guid.NewGuid()}@example.com";
+    const string password = "StrongPassword123!";
+
+    var registration = await _client.PostAsJsonAsync(
+        "/api/auth/register",
+        new { Email = email, Password = password });
+
+    Assert.Equal(HttpStatusCode.Created, registration.StatusCode);
+
+    await using (var scope = _factory.Services.CreateAsyncScope())
+    {
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+
+        var admin = await db.Users.SingleAsync(
+            user => user.Email == email);
+
+        admin.Role = "Admin";
+        await db.SaveChangesAsync();
+    }
+
+    var login = await _client.PostAsJsonAsync(
+        "/api/auth/login",
+        new { Email = email, Password = password });
+
+    var loginData = await login.Content.ReadFromJsonAsync<JsonElement>();
+    var token = loginData.GetProperty("token").GetString();
+
+    _client.DefaultRequestHeaders.Authorization =
+        new System.Net.Http.Headers.AuthenticationHeaderValue(
+            "Bearer", token);
+
+    var response = await _client.GetAsync(
+    "/api/admin/users?page=1&pageSize=50");
+
+    Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+
+    var result = await response.Content.ReadFromJsonAsync<JsonElement>();
+
+    Assert.True(result.GetProperty("totalCount").GetInt32() > 0);
+
+    var adminResult = result.GetProperty("items")
+        .EnumerateArray()
+        .Single(user => user.GetProperty("email").GetString() == email);
+
+    Assert.Equal("Admin", adminResult.GetProperty("role").GetString());
+    Assert.Equal(0, adminResult.GetProperty("taskCount").GetInt32());
+}
+
 
 public async Task DisposeAsync()
 {
