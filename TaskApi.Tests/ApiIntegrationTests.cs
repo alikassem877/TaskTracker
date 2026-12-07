@@ -703,4 +703,67 @@ public async Task Register_WithValidData_ReturnsCreated()
         result.GetProperty("email").GetString());
 }
 
+
+[Fact]
+public async Task ReopenTask_BelongingToAnotherUser_ReturnsNotFound()
+{
+    const string password = "StrongPassword123!";
+
+    // Register and login User A
+    var emailA = $"reopen-owner-{Guid.NewGuid()}@example.com";
+
+    await _client.PostAsJsonAsync(
+        "/api/auth/register",
+        new { Email = emailA, Password = password });
+
+    var loginA = await _client.PostAsJsonAsync(
+        "/api/auth/login",
+        new { Email = emailA, Password = password });
+
+    var resultA = await loginA.Content.ReadFromJsonAsync<JsonElement>();
+    var tokenA = resultA.GetProperty("token").GetString();
+
+    _client.DefaultRequestHeaders.Authorization =
+        new System.Net.Http.Headers.AuthenticationHeaderValue(
+            "Bearer", tokenA);
+
+    // User A creates and completes a task
+    var createResponse = await _client.PostAsJsonAsync(
+        "/api/tasks",
+        new { Title = "User A task", Priority = 1 });
+
+    var createdTask = await createResponse.Content.ReadFromJsonAsync<JsonElement>();
+    var taskId = createdTask.GetProperty("id").GetInt32();
+
+    var completeResponse = await _client.PutAsync(
+        $"/api/tasks/{taskId}/complete", null);
+
+    Assert.Equal(HttpStatusCode.NoContent, completeResponse.StatusCode);
+
+    // Register and login User B
+    var emailB = $"reopen-other-{Guid.NewGuid()}@example.com";
+
+    await _client.PostAsJsonAsync(
+        "/api/auth/register",
+        new { Email = emailB, Password = password });
+
+    var loginB = await _client.PostAsJsonAsync(
+        "/api/auth/login",
+        new { Email = emailB, Password = password });
+
+    var resultB = await loginB.Content.ReadFromJsonAsync<JsonElement>();
+    var tokenB = resultB.GetProperty("token").GetString();
+
+    _client.DefaultRequestHeaders.Authorization =
+        new System.Net.Http.Headers.AuthenticationHeaderValue(
+            "Bearer", tokenB);
+
+    // User B attempts to reopen User A's task
+    var response = await _client.PutAsync(
+        $"/api/tasks/{taskId}/reopen", null);
+
+    Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+}
+
+
 }
