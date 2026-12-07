@@ -71,6 +71,19 @@ public class TaskService(ITaskRepository taskRepository)
                 $"Task with ID {id} was not found.");
     }
 
+    public async Task ReopenAsync(
+    int id,
+    int userId,
+    CancellationToken cancellationToken = default)
+{
+    var task = await GetTaskByIdAsync(id, userId, cancellationToken);
+
+    await UpdateTaskAsync(
+        task with { IsDone = false },
+        userId,
+        cancellationToken);
+}
+
     public async Task DeleteTaskAsync(
         int id,
         int userId,

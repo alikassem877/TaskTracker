@@ -35,6 +35,14 @@ builder.Services.AddRateLimiter(options =>
 
 // OpenAPI and validation
 builder.Services.AddOpenApi();
+
+builder.Services.ConfigureHttpJsonOptions(options =>
+{
+    options.SerializerOptions.Converters.Add(
+        new System.Text.Json.Serialization.JsonStringEnumConverter()
+    );
+});
+
 builder.Services.AddValidation();
 
 // Exception handling
@@ -280,6 +288,19 @@ app.MapPut("/api/tasks/{id}/complete", async (
         id,
         userId,
         cancellationToken);
+
+    return Results.NoContent();
+}).RequireAuthorization();
+
+app.MapPut("/api/tasks/{id}/reopen", async (
+    int id,
+    ClaimsPrincipal user,
+    TaskService service,
+    CancellationToken cancellationToken) =>
+{
+    var userId = GetUserId(user);
+
+    await service.ReopenAsync(id, userId, cancellationToken);
 
     return Results.NoContent();
 }).RequireAuthorization();
