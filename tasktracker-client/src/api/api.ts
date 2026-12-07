@@ -8,11 +8,17 @@ if (!API_BASE_URL) {
 
 export class ApiError extends Error {
   status: number;
+  problem: ProblemDetails | null;
 
-  constructor(message: string, status: number) {
+  constructor(
+    message: string,
+    status: number,
+    problem: ProblemDetails | null = null
+  ) {
     super(message);
     this.name = 'ApiError';
     this.status = status;
+    this.problem = problem;
   }
 }
 
@@ -23,24 +29,31 @@ interface ProblemDetails {
   errors?: Record<string, string[]>;
 }
 
-async function getErrorMessage(response: Response): Promise<string> {
+async function getProblemDetails(
+  response: Response
+): Promise<ProblemDetails | null> {
   try {
-    const problem: ProblemDetails = await response.json();
-
-    const validationMessage = problem.errors
-      ? Object.values(problem.errors).flat()[0]
-      : undefined;
-
-    return (
-  problem.error ??
-  problem.detail ??
-  validationMessage ??
-  problem.title ??
-  `Request failed with status ${response.status}`
-);
+    return await response.json() as ProblemDetails;
   } catch {
-    return `Request failed with status ${response.status}`;
+    return null;
   }
+}
+
+function getErrorMessage(
+  problem: ProblemDetails | null,
+  status: number
+): string {
+  const validationMessage = problem?.errors
+    ? Object.values(problem.errors).flat()[0]
+    : undefined;
+
+  return (
+    problem?.error ??
+    problem?.detail ??
+    validationMessage ??
+    problem?.title ??
+    `Request failed with status ${status}`
+  );
 }
 
 export async function apiRequest<T>(
@@ -71,11 +84,14 @@ export async function apiRequest<T>(
   }
 
   if (!response.ok) {
-    throw new ApiError(
-      await getErrorMessage(response),
-      response.status
-    );
-  }
+  const problem = await getProblemDetails(response);
+
+  throw new ApiError(
+    getErrorMessage(problem, response.status),
+    response.status,
+    problem
+  );
+}
 
   const data: unknown = await response.json();
 

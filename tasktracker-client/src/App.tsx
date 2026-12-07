@@ -32,6 +32,7 @@ function App() {
   const [page, setPage] = useState(1);
   const pageSize = 10;
   const totalPages = Math.ceil(totalCount / pageSize);
+  const [refreshKey, setRefreshKey] = useState(0);
 
   const handleMutationError = (err: unknown) => {
     if (err instanceof ApiError && err.status === 401) {
@@ -90,15 +91,14 @@ function App() {
     void loadTasks();
 
     return () => controller.abort();
-  }, [token, logout, filter, page]);
+  }, [token, logout, filter, page, refreshKey]);
 
   // Add task
   const addTask = async (title: string, priority: Priority) => {
     try {
-      const newTask = await createTask(title, priority, token!);
+      await createTask(title, priority, token!);
 
-      setTasks((previous) => [...previous, newTask]);
-      setTotalCount((previous) => previous + 1);
+      setRefreshKey((previous) => previous + 1);
       setError("");
     } catch (err) {
       handleMutationError(err);
@@ -118,12 +118,7 @@ function App() {
         await completeTask(id, token!);
       }
 
-      setTasks((previous) =>
-        previous.map((item) =>
-          item.id === id ? { ...item, isDone: !item.isDone } : item,
-        ),
-      );
-
+      setRefreshKey((previous) => previous + 1);
       setError("");
     } catch (err) {
       handleMutationError(err);
@@ -135,9 +130,7 @@ function App() {
     try {
       await deleteTaskRequest(id, token!);
 
-      setTasks((previous) => previous.filter((item) => item.id !== id));
-
-      setTotalCount((previous) => Math.max(0, previous - 1));
+      setRefreshKey((previous) => previous + 1);
       setError("");
     } catch (err) {
       handleMutationError(err);
@@ -157,23 +150,23 @@ function App() {
       <TaskForm onAddTask={addTask} />
 
       <div>
-  {FILTERS.map((option) => (
-    <button
-      key={option}
-      onClick={() => {
-        setFilter(option);
-        setPage(1);
-      }}
-      aria-pressed={filter === option}
-      style={{
-        fontWeight: filter === option ? "bold" : "normal",
-        backgroundColor: filter === option ? "#dbeafe" : "white",
-      }}
-    >
-      {option}
-    </button>
-  ))}
-</div>
+        {FILTERS.map((option) => (
+          <button
+            key={option}
+            onClick={() => {
+              setFilter(option);
+              setPage(1);
+            }}
+            aria-pressed={filter === option}
+            style={{
+              fontWeight: filter === option ? "bold" : "normal",
+              backgroundColor: filter === option ? "#dbeafe" : "white",
+            }}
+          >
+            {option}
+          </button>
+        ))}
+      </div>
 
       <p>
         {filter === "Done"
