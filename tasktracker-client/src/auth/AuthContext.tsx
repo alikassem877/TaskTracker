@@ -3,7 +3,6 @@ import {
   useContext,
   useState,
   useMemo,
-  useEffect,
   useCallback,
   type ReactNode,
 } from "react";
