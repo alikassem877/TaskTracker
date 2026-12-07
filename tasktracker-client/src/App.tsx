@@ -23,7 +23,6 @@ const FILTERS: TaskFilter[] = ["All", "Active", "Done"];
 
 function App() {
   const { token, logout } = useAuth();
-  console.log("Auth token exists:", Boolean(token));
 
   const [tasks, setTasks] = useState<TaskItem[]>([]);
   const [filter, setFilter] = useState<TaskFilter>("All");
@@ -158,19 +157,23 @@ function App() {
       <TaskForm onAddTask={addTask} />
 
       <div>
-        {FILTERS.map((option) => (
-          <button
-            key={option}
-            onClick={() => {
-              setFilter(option);
-              setPage(1);
-            }}
-            aria-pressed={filter === option}
-          >
-            {option}
-          </button>
-        ))}
-      </div>
+  {FILTERS.map((option) => (
+    <button
+      key={option}
+      onClick={() => {
+        setFilter(option);
+        setPage(1);
+      }}
+      aria-pressed={filter === option}
+      style={{
+        fontWeight: filter === option ? "bold" : "normal",
+        backgroundColor: filter === option ? "#dbeafe" : "white",
+      }}
+    >
+      {option}
+    </button>
+  ))}
+</div>
 
       <p>
         {filter === "Done"

@@ -11,7 +11,11 @@ interface TaskFormProps {
 const PRIORITIES: Priority[] = ['Low', 'Medium', 'High'];
 const DEFAULT_PRIORITY: Priority = 'Medium';
 
-export function TaskForm({ onAddTask }: TaskFormProps) {
+function isPriority(value: string): value is Priority {
+  return PRIORITIES.includes(value as Priority);
+}
+
+export default function TaskForm({ onAddTask }: TaskFormProps) {
   const [title, setTitle] = useState('');
   const [priority, setPriority] = useState<Priority>(DEFAULT_PRIORITY);
   const [error, setError] = useState('');
@@ -22,7 +26,9 @@ export function TaskForm({ onAddTask }: TaskFormProps) {
   };
 
   const handlePriorityChange = (e: ChangeEvent<HTMLSelectElement>) => {
-    setPriority(e.target.value as Priority);
+    if (isPriority(e.target.value)) {
+      setPriority(e.target.value);
+    }
   };
 
   const handleSubmit = (e: FormEvent<HTMLFormElement>) => {
@@ -53,6 +59,7 @@ export function TaskForm({ onAddTask }: TaskFormProps) {
           value={title}
           onChange={handleTitleChange}
           placeholder="Enter task title"
+          maxLength={100}
           aria-invalid={Boolean(error)}
           aria-describedby={error ? 'task-title-error' : undefined}
         />
@@ -84,5 +91,3 @@ export function TaskForm({ onAddTask }: TaskFormProps) {
     </form>
   );
 }
-
-export default TaskForm;
