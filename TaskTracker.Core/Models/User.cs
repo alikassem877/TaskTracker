@@ -1,3 +1,4 @@
+
 namespace TaskTracker.Models;
 
 public class User
@@ -7,6 +8,8 @@ public class User
     public required string Email { get; set; }
 
     public required string PasswordHash { get; set; }
+
+    public string Role { get; set; } = "User";
 
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
 

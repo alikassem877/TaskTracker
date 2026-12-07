@@ -40,6 +40,11 @@ public class AppDbContext(DbContextOptions<AppDbContext> options)
             entity.Property(user => user.PasswordHash)
                 .IsRequired();
 
+            entity.Property(user => user.Role)
+                .IsRequired()
+                .HasMaxLength(20)
+                .HasDefaultValue("User");
+
             entity.HasMany(user => user.Tasks)
                 .WithOne()
                 .HasForeignKey(task => task.UserId)
