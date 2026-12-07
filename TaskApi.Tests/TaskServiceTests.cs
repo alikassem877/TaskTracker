@@ -85,6 +85,30 @@ public class TaskServiceTests
     }
 
     [Fact]
+    public async Task ReopenAsync_CompletedTask_MarksTaskAsActive()
+    {
+        var repository = new FakeTaskRepository();
+
+        repository.Tasks.Add(new TaskItem(
+            1, "Learn testing", Priority.High, true, 1));
+
+        var service = new TaskService(repository);
+
+        await service.ReopenAsync(1, 1);
+
+        Assert.False(repository.Tasks[0].IsDone);
+    }
+
+    [Fact]
+    public async Task ReopenAsync_TaskNotFound_ThrowsTaskNotFoundException()
+    {
+        var service = new TaskService(new FakeTaskRepository());
+
+        await Assert.ThrowsAsync<TaskNotFoundException>(
+            () => service.ReopenAsync(999, 1));
+    }
+
+    [Fact]
     public async Task CompleteAsync_TaskNotFound_ThrowsTaskNotFoundException()
     {
         var service = new TaskService(new FakeTaskRepository());
