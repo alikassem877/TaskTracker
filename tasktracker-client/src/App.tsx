@@ -17,6 +17,7 @@ export default function App() {
 
       <Route element={<ProtectedRoute />}>
         <Route path="/" element={<TasksPage />} />
+        <Route path="/settings" element={<h1>Settings page</h1>} />
       </Route>
 
       <Route path="*" element={<NotFound />} />

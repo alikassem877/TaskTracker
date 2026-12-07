@@ -22,15 +22,29 @@ export function GuestRoute() {
   const { token } = useAuth();
   const location = useLocation();
 
-  if (token) {
-    const from = location.state?.from;
-
-    const destination = from?.pathname
-      ? `${from.pathname}${from.search ?? ""}${from.hash ?? ""}`
-      : "/";
-
-    return <Navigate to={destination} replace />;
+  if (!token) {
+    return <Outlet />;
   }
 
-  return <Outlet />;
+  const from = location.state?.from;
+
+  const pathname =
+    typeof from?.pathname === "string" &&
+    from.pathname.startsWith("/") &&
+    !from.pathname.startsWith("//") &&
+    from.pathname !== "/login" &&
+    from.pathname !== "/register"
+      ? from.pathname
+      : "/";
+
+  return (
+    <Navigate
+      to={{
+        pathname,
+        search: typeof from?.search === "string" ? from.search : "",
+        hash: typeof from?.hash === "string" ? from.hash : "",
+      }}
+      replace
+    />
+  );
 }
