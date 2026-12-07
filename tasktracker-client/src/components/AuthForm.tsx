@@ -28,7 +28,7 @@ export default function AuthForm() {
       }
 
       const response = await loginUser(email, password);
-      login(response.token);
+      login(response.token, response.id);
 
       const from = (
         location.state as {

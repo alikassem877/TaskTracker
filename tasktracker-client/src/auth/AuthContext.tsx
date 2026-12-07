@@ -7,9 +7,12 @@ import {
   type ReactNode,
 } from "react";
 
+import { queryClient } from "../queryClient";
+
 interface AuthContextValue {
   token: string | null;
-  login: (token: string) => void;
+  userId: number | null;
+  login: (token: string, userId: number) => void;
   logout: () => void;
 }
 
@@ -17,18 +20,22 @@ const AuthContext = createContext<AuthContextValue | null>(null);
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [token, setToken] = useState<string | null>(null);
+  const [userId, setUserId] = useState<number | null>(null);
 
-  const login = useCallback((newToken: string) => {
+  const login = useCallback((newToken: string, newUserId: number) => {
     setToken(newToken);
+    setUserId(newUserId);
   }, []);
 
   const logout = useCallback(() => {
+    queryClient.clear();
     setToken(null);
+    setUserId(null);
   }, []);
 
   const value = useMemo(
-    () => ({ token, login, logout }),
-    [token, login, logout],
+    () => ({ token, userId, login, logout }),
+    [token, userId, login, logout],
   );
 
   return (

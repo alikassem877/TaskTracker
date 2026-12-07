@@ -16,10 +16,10 @@ vi.mock("../api/taskApi", () => ({
 }));
 
 vi.mock("../auth/AuthContext", () => ({
-  useAuth: () => ({ token: "test-token" }),
+  useAuth: () => ({ token: "test-token", userId: 1 }),
 }));
 
-const queryKey = ["tasks", "test-token", 1, 10, "All"];
+const queryKey = ["tasks", 1, 1, 10, "All"];
 
 function TestComponent() {
   const { data } = useQuery<PagedTasks>({

@@ -1,4 +1,3 @@
-
 import { useQuery, keepPreviousData } from "@tanstack/react-query";
 import { useAuth } from "../auth/AuthContext";
 import { getTasks } from "../api/taskApi";
@@ -12,10 +11,10 @@ interface TaskFilters {
 }
 
 export function useTasks({ page, pageSize, filter }: TaskFilters) {
-  const { token } = useAuth();
+  const { token, userId } = useAuth();
 
   return useQuery({
-    queryKey: ["tasks", token, page, pageSize, filter],
+    queryKey: ["tasks", userId, page, pageSize, filter],
     queryFn: ({ signal }) =>
       getTasks(
         token!,
@@ -31,7 +30,7 @@ export function useTasks({ page, pageSize, filter }: TaskFilters) {
         },
         signal,
       ),
-    enabled: Boolean(token),
+    enabled: Boolean(token && userId),
     placeholderData: keepPreviousData,
   });
 }

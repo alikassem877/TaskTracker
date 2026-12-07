@@ -39,16 +39,13 @@ WHERE "UserId" = 2 AND "IsDone" = false;
 | 3 | 0.051 ms | Bitmap Heap + Bitmap Index Scan | 100 |
 | **Average** | **0.055 ms** | | |
 
-### Performance comparison
+### Execution plan comparison
 
-- Average before index: 0.722 ms
-- Average after index: 0.055 ms
-- Execution-time reduction: approximately 92.3%
-- Speed improvement: approximately 13.1x
+The composite index changed PostgreSQL's execution plan from a Sequential Scan to a Bitmap Heap Scan using a Bitmap Index Scan on `IX_Tasks_UserId_IsDone`.
 
-The composite index changed the execution plan from a sequential scan to a bitmap index scan followed by a bitmap heap scan. All runs returned the same 100 matching rows.
+Both plans returned the same 100 matching rows. Before the index, PostgreSQL removed 9,900 rows through filtering. After the index, it used the composite index to identify matching rows.
 
-Results are specific to this dataset and test environment. Execution times can vary due to caching and database conditions.
+The measured average execution times were 0.722 ms before the index and 0.055 ms after the index. These measurements are specific to this dataset and test environment.
 
 ## Raw execution plans
 
@@ -132,6 +129,8 @@ Execution Time: 0.051 ms
 
 ## Conclusion
 
-The composite index on `(UserId, IsDone)` improved this query's measured average execution time from 0.722 ms to 0.055 ms, a reduction of approximately 92.3%.
+The composite index on `(UserId, IsDone)` changed the query execution plan from a Sequential Scan to a Bitmap Index Scan followed by a Bitmap Heap Scan.
 
-PostgreSQL changed from scanning all 10,000 rows to using the composite index to identify the matching rows. This benchmark demonstrates the benefit of indexing columns commonly used together in filtering.
+The query returned the same 100 matching rows in all runs. The execution-plan change demonstrates how a composite index can help PostgreSQL queries that frequently filter on the same combination of columns.
+
+Results are specific to this dataset and test environment. Execution times can vary due to caching and database conditions.

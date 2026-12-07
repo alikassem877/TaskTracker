@@ -1,4 +1,3 @@
-
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 
 import {
@@ -12,11 +11,13 @@ import { useAuth } from "../auth/AuthContext";
 import type { Priority, PagedTasks } from "../types";
 
 export function useTaskMutations() {
-  const { token } = useAuth();
+  const { token, userId } = useAuth();
   const queryClient = useQueryClient();
 
+  const taskQueryKey = ["tasks", userId];
+
   const invalidateTasks = () =>
-    queryClient.invalidateQueries({ queryKey: ["tasks"] });
+    queryClient.invalidateQueries({ queryKey: taskQueryKey });
 
   const addTask = useMutation({
     mutationFn: ({
@@ -47,14 +48,16 @@ export function useTaskMutations() {
         : completeTask(id, token!),
 
     onMutate: async ({ id, isDone }) => {
-      await queryClient.cancelQueries({ queryKey: ["tasks"] });
+      await queryClient.cancelQueries({
+        queryKey: taskQueryKey,
+      });
 
       const previousQueries = queryClient.getQueriesData<PagedTasks>({
-        queryKey: ["tasks"],
+        queryKey: taskQueryKey,
       });
 
       queryClient.setQueriesData<PagedTasks>(
-        { queryKey: ["tasks"] },
+        { queryKey: taskQueryKey },
         (old) =>
           old
             ? {

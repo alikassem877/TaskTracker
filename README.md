@@ -1,48 +1,57 @@
-# TaskTracker API
+# TaskTracker
 
-A RESTful task management API built with **C#**, **ASP.NET Core**, and **PostgreSQL**.
-
-TaskTracker allows authenticated users to manage their tasks securely, with pagination, filtering, and user-specific data access.
+A full-stack task management application built with **ASP.NET Core, React, TypeScript, and PostgreSQL**. Users can register, log in, and manage their own tasks through a protected interface.
 
 ## Features
 
-- User registration and login
-- JWT authentication
+### Backend
+- User registration and JWT authentication
 - Secure password hashing
-- Create, retrieve, complete, and delete tasks
-- Pagination and filtering
-- User-specific task access
+- User-specific task ownership
+- Create, complete, reopen, and delete tasks
+- Pagination, filtering, and search
 - Login rate limiting
-- Database indexing
-- Centralized exception handling
-- CORS configuration
-- Database health check
+- Input validation and consistent API error handling
+- Health checks and CORS configuration
+- PostgreSQL indexing for common task queries
 
-## Tech Stack
+### Frontend
+- React with TypeScript
+- Protected and guest routes
+- Login and registration
+- Task creation and management
+- Task filtering and pagination
+- TanStack Query for server-state management
+- Optimistic updates with rollback on failure
+- API error handling and automatic logout on HTTP 401
+- Form validation with Zod
 
-| Technology | Purpose |
+## Technology Stack
+
+| Area | Technologies |
 |---|---|
-| C# | Programming language |
-| ASP.NET Core | REST API |
-| Entity Framework Core | ORM |
-| PostgreSQL | Database |
-| JWT | Authentication |
-| xUnit | Testing |
+| Backend | C#, ASP.NET Core Minimal APIs |
+| Database | PostgreSQL, Entity Framework Core |
+| Authentication | JWT |
+| Frontend | React, TypeScript, Vite |
+| Server State | TanStack Query |
+| Validation | Zod |
+| Testing | xUnit, Vitest |
+| Version Control | Git, GitHub |
 
 ## Project Structure
 
 ```text
 TaskTracker/
 ├── TaskApi/
-│   ├── DTOs/
-│   ├── ExceptionHandlers/
-│   └── Program.cs
 ├── TaskTracker.Core/
-│   ├── Data/
-│   ├── Models/
-│   ├── Repositories/
-│   └── Services/
 ├── TaskApi.Tests/
+├── tasktracker-client/
+│   ├── src/
+│   ├── package.json
+│   └── ...
+├── docs/
+│   └── performance-benchmark.md
 ├── TaskManagement.slnx
 └── README.md
 ```
@@ -53,13 +62,7 @@ TaskTracker/
 
 - .NET SDK 11
 - PostgreSQL
-- Entity Framework Core CLI
-
-Install the EF Core CLI if needed:
-
-```bash
-dotnet tool install --global dotnet-ef
-```
+- Node.js and npm
 
 ### 1. Clone the repository
 
@@ -68,95 +71,88 @@ git clone https://github.com/alikassem877/TaskTracker.git
 cd TaskTracker
 ```
 
-### 2. Configure secrets
+### 2. Configure the backend
 
 Initialize User Secrets:
 
 ```bash
 dotnet user-secrets init --project ./TaskApi
-```
 
-Configure your PostgreSQL connection string:
-
-```bash
-dotnet user-secrets set "ConnectionStrings:DefaultConnection" "YOUR_CONNECTION_STRING" --project ./TaskApi
-```
-
-Configure JWT settings:
+### 3. Run the API
 
 ```bash
-dotnet user-secrets set "Jwt:Key" "YOUR_BASE64_KEY" --project ./TaskApi
-dotnet user-secrets set "Jwt:Issuer" "TaskTracker" --project ./TaskApi
-dotnet user-secrets set "Jwt:Audience" "TaskTracker" --project ./TaskApi
+dotnet run --project TaskApi
 ```
 
-The JWT key must decode to at least 32 bytes.
+The API runs at:
 
-### 3. Create the database and apply migrations
+```text
+http://localhost:5205
+```
 
-Make sure your PostgreSQL database exists, then run:
+### 4. Configure and run the frontend
+
+Open another terminal:
 
 ```bash
-dotnet ef database update --project ./TaskTracker.Core --startup-project ./TaskApi
+cd tasktracker-client
+npm install
 ```
 
-### 4. Run the API
+Create a `.env.local` file inside `tasktracker-client`:
+
+```env
+VITE_API_URL=http://localhost:5205
+```
+
+Start the development server:
 
 ```bash
-dotnet run --project ./TaskApi --urls http://localhost:5205
+npm run dev
 ```
 
-API base URL:
+The frontend runs at:
 
-`http://localhost:5205`
+```text
+http://localhost:5173
+```
 
-### 5. Run tests
+## Testing
+
+### Backend tests
+
+From the repository root:
 
 ```bash
-dotnet test ./TaskManagement.slnx
+dotnet test TaskManagement.slnx
 ```
 
-## API Endpoints
+### Frontend tests
 
-| Method | Endpoint | Description |
-|---|---|---|
-| POST | `/api/auth/register` | Register a user |
-| POST | `/api/auth/login` | Login and receive a JWT |
-| GET | `/api/tasks` | Get tasks |
-| GET | `/api/tasks/{id}` | Get a task |
-| POST | `/api/tasks` | Create a task |
-| PUT | `/api/tasks/{id}/complete` | Complete a task |
-| DELETE | `/api/tasks/{id}` | Delete a task |
-| GET | `/health` | Check API and database health |
+From `tasktracker-client`:
 
-Task endpoints require JWT authentication.
-
-## Pagination and Filtering
-
-The tasks endpoint supports:
-
-- `page` — Page number
-- `pageSize` — Results per page (maximum 50)
-- `isDone` — Filter by completion status
-- `priority` — Filter by priority
-- `search` — Search task titles
-
-Example:
-
-```http
-GET /api/tasks?page=1&pageSize=10&isDone=false
+```bash
+npm test
 ```
 
-## Security
+### Frontend production build
 
-- JWT token validation
-- Password hashing
-- User-specific data access
-- Login rate limiting
-- Unique email constraint
-- Restricted CORS origin
-- Secure configuration using User Secrets
+```bash
+npm run build
+```
 
----
+## PostgreSQL Performance Benchmark
 
-**Built with C# and ASP.NET Core.**
+The project includes a benchmark documenting the effect of a composite index on `(UserId, IsDone)`.
+
+The recorded execution-plan change was:
+
+**Sequential Scan → Bitmap Index Scan → Bitmap Heap Scan**
+
+The benchmark includes the before-and-after execution plans and measurements using `EXPLAIN ANALYZE` and `BUFFERS`.
+
+See [docs/performance-benchmark.md](docs/performance-benchmark.md) for the methodology and results.
+
+## License
+
+This project is available as an open-source repository on GitHub.
