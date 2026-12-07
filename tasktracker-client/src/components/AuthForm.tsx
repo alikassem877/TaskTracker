@@ -1,21 +1,25 @@
-import { useState } from 'react';
-import type { FormEvent } from 'react';
 
-import { loginUser, registerUser } from '../api/authApi';
-import { useAuth } from '../auth/AuthContext';
+import { useState } from "react";
+import type { FormEvent } from "react";
+import { Link, useLocation, useNavigate } from "react-router";
+import { loginUser, registerUser } from "../api/authApi";
+import { useAuth } from "../auth/AuthContext";
 
 export default function AuthForm() {
   const { login } = useAuth();
+  const location = useLocation();
+  const navigate = useNavigate();
 
-  const [isRegistering, setIsRegistering] = useState(false);
-  const [email, setEmail] = useState('');
-  const [password, setPassword] = useState('');
-  const [error, setError] = useState('');
+  const isRegistering = location.pathname === "/register";
+
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
 
-  async function handleSubmit(e: FormEvent<HTMLFormElement>) {
-    e.preventDefault();
-    setError('');
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setError("");
     setLoading(true);
 
     try {
@@ -25,64 +29,68 @@ export default function AuthForm() {
 
       const response = await loginUser(email, password);
       login(response.token);
+
+      const from = (
+        location.state as {
+          from?: {
+            pathname?: string;
+            search?: string;
+            hash?: string;
+          };
+        } | null
+      )?.from;
+
+      const destination = from
+        ? `${from.pathname ?? "/"}${from.search ?? ""}${from.hash ?? ""}`
+        : "/";
+
+      navigate(destination, { replace: true });
     } catch (err) {
-      setError(
-        err instanceof Error ? err.message : 'Something went wrong.'
-      );
+      setError(err instanceof Error ? err.message : "Authentication failed.");
     } finally {
       setLoading(false);
     }
   }
 
   return (
-    <div>
-      <h2>{isRegistering ? 'Create Account' : 'Login'}</h2>
+    <section>
+      <h1>{isRegistering ? "Create Account" : "Login"}</h1>
 
       <form onSubmit={handleSubmit}>
-        <div>
-          <label htmlFor="email">Email</label>
-          <input
-            id="email"
-            type="email"
-            value={email}
-            onChange={e => setEmail(e.target.value)}
-            required
-          />
-        </div>
+        <label htmlFor="email">Email</label>
+        <input
+          id="email"
+          type="email"
+          value={email}
+          onChange={(event) => setEmail(event.target.value)}
+          required
+        />
 
-        <div>
-          <label htmlFor="password">Password</label>
-          <input
-            id="password"
-            type="password"
-            value={password}
-            onChange={e => setPassword(e.target.value)}
-            required
-          />
-        </div>
+        <label htmlFor="password">Password</label>
+        <input
+          id="password"
+          type="password"
+          value={password}
+          onChange={(event) => setPassword(event.target.value)}
+          required
+        />
 
         {error && <p role="alert">{error}</p>}
 
         <button type="submit" disabled={loading}>
-          {loading
-            ? 'Please wait...'
-            : isRegistering
-              ? 'Register'
-              : 'Login'}
+          {loading ? "Please wait..." : isRegistering ? "Register" : "Login"}
         </button>
       </form>
 
-      <button
-        type="button"
-        onClick={() => {
-          setIsRegistering(previous => !previous);
-          setError('');
-        }}
-      >
-        {isRegistering
-          ? 'Already have an account? Login'
-          : 'Need an account? Register'}
-      </button>
-    </div>
+      {isRegistering ? (
+        <p>
+          Already have an account? <Link to="/login">Login</Link>
+        </p>
+      ) : (
+        <p>
+          Need an account? <Link to="/register">Register</Link>
+        </p>
+      )}
+    </section>
   );
 }
