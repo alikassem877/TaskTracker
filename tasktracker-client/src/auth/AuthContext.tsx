@@ -3,11 +3,12 @@ import {
   useContext,
   useState,
   useMemo,
+  useEffect,
   useCallback,
   type ReactNode,
 } from "react";
 
-import { queryClient } from "../queryClient";
+import { queryClient, } from "../queryClient";
 
 interface AuthContextValue {
   token: string | null;
