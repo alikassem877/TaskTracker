@@ -1,3 +1,4 @@
+
 import { useQuery, keepPreviousData } from "@tanstack/react-query";
 import { useAuth } from "../auth/AuthContext";
 import { getTasks } from "../api/taskApi";
@@ -8,19 +9,37 @@ interface TaskFilters {
   page: number;
   pageSize: number;
   filter: TaskFilter;
+  projectId?: number;
+  search?: string;
 }
 
-export function useTasks({ page, pageSize, filter }: TaskFilters) {
+export function useTasks({
+  page,
+  pageSize,
+  filter,
+  projectId,
+  search,
+}: TaskFilters) {
   const { token, userId } = useAuth();
 
   return useQuery({
-    queryKey: ["tasks", userId, page, pageSize, filter],
+    queryKey: [
+      "tasks",
+      userId,
+      page,
+      pageSize,
+      filter,
+      projectId,
+      search,
+    ],
     queryFn: ({ signal }) =>
       getTasks(
         token!,
         {
           page,
           pageSize,
+          projectId,
+          search,
           isDone:
             filter === "Active"
               ? false

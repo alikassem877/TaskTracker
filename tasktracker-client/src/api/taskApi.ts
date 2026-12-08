@@ -9,6 +9,7 @@ export interface TaskQuery {
   isDone?: boolean;
   priority?: Priority;
   search?: string;
+  projectId?: number;
 }
 
 export function getTasks(
@@ -38,6 +39,10 @@ export function getTasks(
     params.set('search', query.search);
   }
 
+  if (query.projectId !== undefined) {
+  params.set("projectId", String(query.projectId));
+ }
+
   const queryString = params.toString();
 
   return apiRequest(
@@ -51,16 +56,17 @@ export function getTasks(
 export function createTask(
   title: string,
   priority: Priority,
-  token: string
+  token: string,
+  projectId?: number | null,
 ) {
   return apiRequest(
-    '/api/tasks',
+    "/api/tasks",
     taskSchema,
     {
-      method: 'POST',
-      body: JSON.stringify({ title, priority }),
+      method: "POST",
+      body: JSON.stringify({ title, priority, projectId }),
     },
-    token
+    token,
   );
 }
 

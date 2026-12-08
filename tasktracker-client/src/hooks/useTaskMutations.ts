@@ -30,17 +30,20 @@ export function useTaskMutations() {
       queryKey: taskQueryKey,
     });
 
-  const addTask = useMutation({
-    mutationFn: ({
-      title,
-      priority,
-    }: {
-      title: string;
-      priority: Priority;
-    }) => createTask(title, priority, requireToken()),
+    const addTask = useMutation({
+  mutationFn: ({
+    title,
+    priority,
+    projectId,
+  }: {
+    title: string;
+    priority: Priority;
+    projectId?: number | null;
+  }) =>
+    createTask(title, priority, requireToken(), projectId),
 
-    onSuccess: invalidateTasks,
-  });
+  onSuccess: invalidateTasks,
+});
 
   const deleteTask = useMutation({
     mutationFn: (id: number) =>

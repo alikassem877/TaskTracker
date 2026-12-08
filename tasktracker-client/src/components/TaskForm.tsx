@@ -1,35 +1,29 @@
+import { useState } from "react";
+import type { ChangeEvent, FormEvent } from "react";
 
-import { useState } from 'react';
-import type { ChangeEvent, FormEvent } from 'react';
-
-import type { Priority } from '../types';
+import type { Priority, Project } from "../types";
 
 interface TaskFormProps {
-  onAddTask: (title: string, priority: Priority) => void;
+  projects?: Project[];
+  onAddTask: (
+    title: string,
+    priority: Priority,
+    projectId?: number | null,
+  ) => void;
 }
 
-const PRIORITIES: Priority[] = ['Low', 'Medium', 'High'];
-const DEFAULT_PRIORITY: Priority = 'Medium';
+const PRIORITIES: Priority[] = ["Low", "Medium", "High"];
+const DEFAULT_PRIORITY: Priority = "Medium";
 
 function isPriority(value: string): value is Priority {
   return PRIORITIES.includes(value as Priority);
 }
 
-export default function TaskForm({ onAddTask }: TaskFormProps) {
-  const [title, setTitle] = useState('');
+export default function TaskForm({ projects = [], onAddTask }: TaskFormProps) {
+  const [title, setTitle] = useState("");
   const [priority, setPriority] = useState<Priority>(DEFAULT_PRIORITY);
-  const [error, setError] = useState('');
-
-  const handleTitleChange = (e: ChangeEvent<HTMLInputElement>) => {
-    setTitle(e.target.value);
-    setError('');
-  };
-
-  const handlePriorityChange = (e: ChangeEvent<HTMLSelectElement>) => {
-    if (isPriority(e.target.value)) {
-      setPriority(e.target.value);
-    }
-  };
+  const [projectId, setProjectId] = useState("");
+  const [error, setError] = useState("");
 
   const handleSubmit = (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
@@ -37,15 +31,20 @@ export default function TaskForm({ onAddTask }: TaskFormProps) {
     const trimmedTitle = title.trim();
 
     if (!trimmedTitle) {
-      setError('Task title is required.');
+      setError("Task title is required.");
       return;
     }
 
-    onAddTask(trimmedTitle, priority);
+    if (projectId) {
+      onAddTask(trimmedTitle, priority, Number(projectId));
+    } else {
+      onAddTask(trimmedTitle, priority);
+    }
 
-    setTitle('');
+    setTitle("");
     setPriority(DEFAULT_PRIORITY);
-    setError('');
+    setProjectId("");
+    setError("");
   };
 
   return (
@@ -57,11 +56,14 @@ export default function TaskForm({ onAddTask }: TaskFormProps) {
           id="task-title"
           type="text"
           value={title}
-          onChange={handleTitleChange}
+          onChange={(e: ChangeEvent<HTMLInputElement>) => {
+            setTitle(e.target.value);
+            setError("");
+          }}
           placeholder="Enter task title"
           maxLength={100}
           aria-invalid={Boolean(error)}
-          aria-describedby={error ? 'task-title-error' : undefined}
+          aria-describedby={error ? "task-title-error" : undefined}
         />
 
         {error && (
@@ -77,11 +79,33 @@ export default function TaskForm({ onAddTask }: TaskFormProps) {
         <select
           id="task-priority"
           value={priority}
-          onChange={handlePriorityChange}
+          onChange={(e: ChangeEvent<HTMLSelectElement>) => {
+            if (isPriority(e.target.value)) {
+              setPriority(e.target.value);
+            }
+          }}
         >
           {PRIORITIES.map((item) => (
             <option key={item} value={item}>
               {item}
+            </option>
+          ))}
+        </select>
+      </div>
+
+      <div>
+        <label htmlFor="task-project">Project</label>
+
+        <select
+          id="task-project"
+          value={projectId}
+          onChange={(e) => setProjectId(e.target.value)}
+        >
+          <option value="">No project</option>
+
+          {projects.map((project) => (
+            <option key={project.id} value={project.id}>
+              {project.name}
             </option>
           ))}
         </select>

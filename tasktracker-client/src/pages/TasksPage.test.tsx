@@ -2,6 +2,7 @@
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, it, expect, vi } from "vitest";
+import { MemoryRouter } from "react-router";
 
 import TasksPage from "./TasksPage";
 
@@ -26,11 +27,21 @@ vi.mock("../hooks/useTaskMutations", () => ({
   }),
 }));
 
+vi.mock("../hooks/useProjects", () => ({
+  useProjects: () => ({
+    data: [],
+  }),
+}));
+
 describe("TasksPage filters", () => {
   it("updates aria-pressed when selecting a filter", async () => {
     const user = userEvent.setup();
 
-    render(<TasksPage />);
+    render(
+      <MemoryRouter>
+        <TasksPage />
+      </MemoryRouter>
+    );
 
     const allButton = screen.getByRole("button", { name: "All" });
     const activeButton = screen.getByRole("button", { name: "Active" });
