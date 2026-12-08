@@ -16,6 +16,7 @@ public class InMemoryTaskRepository : ITaskRepository
     bool? isDone,
     Priority? priority,
     string? search,
+    int? projectId,
     CancellationToken cancellationToken = default)
     {
         var query = _tasks.Values
@@ -26,6 +27,9 @@ public class InMemoryTaskRepository : ITaskRepository
 
         if (priority.HasValue)
             query = query.Where(task => task.Priority == priority.Value);
+
+        if (projectId.HasValue)
+           query = query.Where(task => task.ProjectId == projectId.Value);
 
         if (!string.IsNullOrWhiteSpace(search))
             query = query.Where(task =>

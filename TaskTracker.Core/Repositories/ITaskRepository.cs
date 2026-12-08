@@ -13,6 +13,7 @@ public interface ITaskRepository
     bool? isDone,
     Priority? priority,
     string? search,
+    int? projectId,
     CancellationToken cancellationToken = default);
 
     Task<TaskItem?> GetByIdAsync(

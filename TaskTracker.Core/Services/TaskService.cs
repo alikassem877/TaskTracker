@@ -10,6 +10,7 @@ public class TaskService(ITaskRepository taskRepository)
         string title,
         Priority priority,
         int userId,
+        int? projectId = null,
         CancellationToken cancellationToken = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(title);
@@ -19,6 +20,7 @@ public class TaskService(ITaskRepository taskRepository)
             Title: title,
             Priority: priority,
             IsDone: false,
+            ProjectId: projectId,
             UserId: userId
         );
 
@@ -34,6 +36,7 @@ public class TaskService(ITaskRepository taskRepository)
     bool? isDone,
     Priority? priority,
     string? search,
+    int? projectId,
     CancellationToken cancellationToken = default)
 {
     return await taskRepository.GetAllAsync(
@@ -43,6 +46,7 @@ public class TaskService(ITaskRepository taskRepository)
         isDone,
         priority,
         search,
+        projectId,
         cancellationToken);
 }
 

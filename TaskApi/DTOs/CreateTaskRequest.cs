@@ -1,3 +1,4 @@
+
 using System.ComponentModel.DataAnnotations;
 using TaskTracker.Models;
 
@@ -8,7 +9,9 @@ public record CreateTaskRequest(
     [StringLength(100)]
     string Title,
 
-    Priority Priority
+    Priority Priority,
+
+    int? ProjectId = null
 ) : IValidatableObject
 {
     public IEnumerable<ValidationResult> Validate(

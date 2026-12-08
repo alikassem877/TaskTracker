@@ -1,4 +1,4 @@
-
+using Npgsql;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using System.Threading.RateLimiting;
 using Microsoft.AspNetCore.RateLimiting;
@@ -176,6 +176,7 @@ app.MapGet("/api/tasks", async (
     bool? isDone,
     Priority? priority,
     string? search,
+    int? projectId,
     CancellationToken cancellationToken) =>
 {
     var userId = GetUserId(user);
@@ -195,6 +196,7 @@ app.MapGet("/api/tasks", async (
         isDone,
         priority,
         search,
+        projectId,
         cancellationToken);
 
     return Results.Ok(new
@@ -228,15 +230,28 @@ app.MapPost("/api/tasks", async (
     CreateTaskRequest request,
     ClaimsPrincipal user,
     TaskService service,
+    AppDbContext db,
     CancellationToken cancellationToken) =>
 {
     var userId = GetUserId(user);
 
-    var task = await service.AddTaskAsync(
-        request.Title,
-        request.Priority,
-        userId,
+    if (request.ProjectId.HasValue)
+{
+    var projectExists = await db.Projects.AnyAsync(
+        project => project.Id == request.ProjectId.Value &&
+                   project.UserId == userId,
         cancellationToken);
+
+    if (!projectExists)
+        return Results.NotFound();
+}
+
+   var task = await service.AddTaskAsync(
+    request.Title,
+    request.Priority,
+    userId,
+    request.ProjectId,
+    cancellationToken);
 
     return Results.Created($"/api/tasks/{task.Id}", task);
 }).RequireAuthorization();
@@ -335,6 +350,165 @@ app.MapDelete("/api/tasks/{id}", async (
 
     return Results.NoContent();
 }).RequireAuthorization();
+
+
+// GET: List the current user's projects with task counts.
+// The projection executes as one SQL query.
+app.MapGet("/api/projects", async (
+    ClaimsPrincipal user,
+    AppDbContext db,
+    CancellationToken cancellationToken) =>
+{
+    var userId = GetUserId(user);
+
+    var projects = await db.Projects
+        .AsNoTracking()
+        .Where(project => project.UserId == userId)
+        .OrderBy(project => project.Name)
+        .Select(project => new
+        {
+            project.Id,
+            project.Name,
+            project.CreatedAt,
+            taskCount = db.Tasks.Count(task =>
+                task.ProjectId == project.Id &&
+                task.UserId == userId)
+        })
+        .ToListAsync(cancellationToken);
+
+    return Results.Ok(projects);
+}).RequireAuthorization();
+
+// GET: Retrieve one project belonging to the current user.
+app.MapGet("/api/projects/{id:int}", async (
+    int id,
+    ClaimsPrincipal user,
+    AppDbContext db,
+    CancellationToken cancellationToken) =>
+{
+    var userId = GetUserId(user);
+
+    var project = await db.Projects
+        .AsNoTracking()
+        .Where(project => project.Id == id &&
+                          project.UserId == userId)
+        .Select(project => new
+        {
+            project.Id,
+            project.Name,
+            project.CreatedAt,
+            taskCount = project.Tasks.Count()
+        })
+        .FirstOrDefaultAsync(cancellationToken);
+
+    return project is null
+        ? Results.NotFound()
+        : Results.Ok(project);
+}).RequireAuthorization();
+
+// POST: Create a project for the current user.
+app.MapPost("/api/projects", async (
+    CreateProjectRequest request,
+    ClaimsPrincipal user,
+    AppDbContext db,
+    CancellationToken cancellationToken) =>
+{
+    var userId = GetUserId(user);
+    var name = request.Name.Trim();
+
+    if (string.IsNullOrWhiteSpace(name))
+        return Results.BadRequest("Project name is required.");
+
+    var project = new Project
+    {
+        Name = name,
+        UserId = userId
+    };
+
+    db.Projects.Add(project);
+
+    try
+    {
+        await db.SaveChangesAsync(cancellationToken);
+    }
+    catch (DbUpdateException ex)
+        when (ex.InnerException is PostgresException postgres &&
+              postgres.SqlState == PostgresErrorCodes.UniqueViolation &&
+              postgres.ConstraintName == "IX_Projects_UserId_Name")
+    {
+        return Results.Conflict(
+            new { error = "You already have a project with this name." });
+    }
+
+    return Results.Created(
+        $"/api/projects/{project.Id}",
+        project);
+}).RequireAuthorization();
+
+// PUT: Rename a project belonging to the current user.
+app.MapPut("/api/projects/{id:int}", async (
+    int id,
+    UpdateProjectRequest request,
+    ClaimsPrincipal user,
+    AppDbContext db,
+    CancellationToken cancellationToken) =>
+{
+    var userId = GetUserId(user);
+    var name = request.Name.Trim();
+
+    if (string.IsNullOrWhiteSpace(name))
+        return Results.BadRequest("Project name is required.");
+
+    var project = await db.Projects.FirstOrDefaultAsync(
+        project => project.Id == id &&
+                   project.UserId == userId,
+        cancellationToken);
+
+    if (project is null)
+        return Results.NotFound();
+
+    project.Name = name;
+
+    try
+    {
+        await db.SaveChangesAsync(cancellationToken);
+    }
+    catch (DbUpdateException ex)
+        when (ex.InnerException is PostgresException postgres &&
+              postgres.SqlState == PostgresErrorCodes.UniqueViolation &&
+              postgres.ConstraintName == "IX_Projects_UserId_Name")
+    {
+        return Results.Conflict(
+            new { error = "You already have a project with this name." });
+    }
+
+    return Results.NoContent();
+}).RequireAuthorization();
+
+// DELETE: Delete an owned project.
+// SetNull preserves its tasks and removes their project association.
+app.MapDelete("/api/projects/{id:int}", async (
+    int id,
+    ClaimsPrincipal user,
+    AppDbContext db,
+    CancellationToken cancellationToken) =>
+{
+    var userId = GetUserId(user);
+
+    var project = await db.Projects.FirstOrDefaultAsync(
+        project => project.Id == id &&
+                   project.UserId == userId,
+        cancellationToken);
+
+    if (project is null)
+        return Results.NotFound();
+
+    db.Projects.Remove(project);
+    await db.SaveChangesAsync(cancellationToken);
+
+    return Results.NoContent();
+}).RequireAuthorization();
+
 
 app.MapGet("/health", async (
     AppDbContext db,

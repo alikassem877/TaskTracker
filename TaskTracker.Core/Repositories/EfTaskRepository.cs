@@ -15,6 +15,7 @@ public class EfTaskRepository(AppDbContext context) : ITaskRepository
     bool? isDone,
     Priority? priority,
     string? search,
+    int? projectId,
     CancellationToken cancellationToken = default)
     {
         var query = context.Tasks
@@ -26,6 +27,9 @@ public class EfTaskRepository(AppDbContext context) : ITaskRepository
 
         if (priority.HasValue)
             query = query.Where(task => task.Priority == priority.Value);
+
+        if (projectId.HasValue)
+            query = query.Where(task => task.ProjectId == projectId.Value);
 
         if (!string.IsNullOrWhiteSpace(search))
         {

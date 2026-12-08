@@ -8,8 +8,8 @@ public class AppDbContext(DbContextOptions<AppDbContext> options)
     : DbContext(options)
 {
     public DbSet<TaskItem> Tasks => Set<TaskItem>();
-
     public DbSet<User> Users => Set<User>();
+    public DbSet<Project> Projects => Set<Project>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -18,6 +18,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options)
             entity.HasKey(task => task.Id);
 
             entity.HasIndex(task => new { task.UserId, task.IsDone });
+            entity.HasIndex(task => task.ProjectId);
 
             entity.Property(task => task.Title)
                 .IsRequired()
@@ -25,6 +26,11 @@ public class AppDbContext(DbContextOptions<AppDbContext> options)
 
             entity.Property(task => task.Priority)
                 .HasConversion<string>();
+
+            entity.HasOne<Project>()
+                .WithMany(project => project.Tasks)
+                .HasForeignKey(task => task.ProjectId)
+                .OnDelete(DeleteBehavior.SetNull);
         });
 
         modelBuilder.Entity<User>(entity =>
@@ -49,6 +55,28 @@ public class AppDbContext(DbContextOptions<AppDbContext> options)
                 .WithOne()
                 .HasForeignKey(task => task.UserId)
                 .IsRequired();
+        });
+
+        modelBuilder.Entity<Project>(entity =>
+        {
+            entity.HasKey(project => project.Id);
+
+            entity.Property(project => project.Name)
+                .IsRequired()
+                .HasMaxLength(100);
+
+            entity.HasIndex(project => new
+                {
+                    project.UserId,
+                    project.Name
+                })
+                .IsUnique();
+
+            entity.HasOne<User>()
+                .WithMany()
+                .HasForeignKey(project => project.UserId)
+                .IsRequired()
+                .OnDelete(DeleteBehavior.Cascade);
         });
     }
 }

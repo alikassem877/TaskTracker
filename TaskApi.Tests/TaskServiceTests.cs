@@ -189,11 +189,17 @@ public class TaskServiceTests
             bool? isDone,
             Priority? priority,
             string? search,
+            int? projectId,
             CancellationToken cancellationToken = default)
         {
             var items = Tasks
                 .Where(t => t.UserId == userId)
                 .ToList();
+
+            if (projectId.HasValue)
+                items = items
+                    .Where(task => task.ProjectId == projectId.Value)
+                    .ToList();
 
             return Task.FromResult<(IReadOnlyList<TaskItem>, int)>(
                 (items, items.Count));

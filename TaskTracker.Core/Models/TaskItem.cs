@@ -1,3 +1,4 @@
+
 namespace TaskTracker.Models;
 
 public record TaskItem(
@@ -5,5 +6,6 @@ public record TaskItem(
     string Title,
     Priority Priority,
     bool IsDone,
-    int UserId
+    int UserId,
+    int? ProjectId = null
 );

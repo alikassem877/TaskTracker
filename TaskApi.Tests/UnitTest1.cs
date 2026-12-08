@@ -55,6 +55,7 @@ public class ExceptionHandlerTests
             bool? isDone,
             Priority? priority,
             string? search,
+            int? projectId,
             CancellationToken cancellationToken = default)
             => Task.FromResult<(IReadOnlyList<TaskItem>, int)>(([], 0));
 

@@ -857,5 +857,235 @@ public async Task ReopenTask_BelongingToAnotherUser_ReturnsNotFound()
     Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
 }
 
+private async Task AuthenticateAsync(string email)
+{
+    const string password = "StrongPassword123!";
+
+    var register = await _client.PostAsJsonAsync(
+        "/api/auth/register",
+        new { Email = email, Password = password });
+
+    Assert.Equal(HttpStatusCode.Created, register.StatusCode);
+
+    var login = await _client.PostAsJsonAsync(
+        "/api/auth/login",
+        new { Email = email, Password = password });
+
+    Assert.Equal(HttpStatusCode.OK, login.StatusCode);
+
+    var result = await login.Content.ReadFromJsonAsync<JsonElement>();
+    var token = result.GetProperty("token").GetString();
+
+    _client.DefaultRequestHeaders.Authorization =
+        new System.Net.Http.Headers.AuthenticationHeaderValue(
+            "Bearer", token);
+}
+
+
+[Fact]
+public async Task CreateProject_WithDuplicateName_ReturnsConflict()
+{
+    await AuthenticateAsync($"project-{Guid.NewGuid()}@example.com");
+
+    var first = await _client.PostAsJsonAsync(
+        "/api/projects",
+        new { Name = "Work" });
+
+    var second = await _client.PostAsJsonAsync(
+        "/api/projects",
+        new { Name = "Work" });
+
+    Assert.Equal(HttpStatusCode.Created, first.StatusCode);
+    Assert.Equal(HttpStatusCode.Conflict, second.StatusCode);
+}
+
+[Fact]
+public async Task GetProject_BelongingToAnotherUser_ReturnsNotFound()
+{
+    await AuthenticateAsync($"owner-{Guid.NewGuid()}@example.com");
+
+    var create = await _client.PostAsJsonAsync(
+        "/api/projects",
+        new { Name = "Private project" });
+
+    Assert.Equal(HttpStatusCode.Created, create.StatusCode);
+
+    var project = await create.Content.ReadFromJsonAsync<JsonElement>();
+    var projectId = project.GetProperty("id").GetInt32();
+
+    await AuthenticateAsync($"other-{Guid.NewGuid()}@example.com");
+
+    var response = await _client.GetAsync(
+        $"/api/projects/{projectId}");
+
+    Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+}
+
+[Fact]
+public async Task CreateTask_WithAnotherUsersProject_ReturnsNotFound()
+{
+    await AuthenticateAsync($"owner-{Guid.NewGuid()}@example.com");
+
+    var create = await _client.PostAsJsonAsync(
+        "/api/projects",
+        new { Name = "Private project" });
+
+    Assert.Equal(HttpStatusCode.Created, create.StatusCode);
+
+    var project = await create.Content.ReadFromJsonAsync<JsonElement>();
+    var projectId = project.GetProperty("id").GetInt32();
+
+    await AuthenticateAsync($"other-{Guid.NewGuid()}@example.com");
+
+    var response = await _client.PostAsJsonAsync(
+        "/api/tasks",
+        new
+        {
+            Title = "Unauthorized task",
+            Priority = 1,
+            ProjectId = projectId
+        });
+
+    Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+}
+
+
+[Fact]
+public async Task GetProjects_ReturnsCorrectTaskCounts()
+{
+    await AuthenticateAsync($"counts-{Guid.NewGuid()}@example.com");
+
+    var createProject = await _client.PostAsJsonAsync(
+        "/api/projects",
+        new { Name = "Development" });
+
+    Assert.Equal(HttpStatusCode.Created, createProject.StatusCode);
+
+    var project = await createProject.Content.ReadFromJsonAsync<JsonElement>();
+    var projectId = project.GetProperty("id").GetInt32();
+
+    // Create two tasks in this project.
+    foreach (var title in new[] { "Task one", "Task two" })
+    {
+        var response = await _client.PostAsJsonAsync(
+            "/api/tasks",
+            new { Title = title, Priority = 1, ProjectId = projectId });
+
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+    }
+
+    var projectsResponse = await _client.GetAsync("/api/projects");
+
+    Assert.Equal(HttpStatusCode.OK, projectsResponse.StatusCode);
+
+    var projects = await projectsResponse.Content.ReadFromJsonAsync<JsonElement>();
+    var createdProject = projects.EnumerateArray()
+        .Single(p => p.GetProperty("id").GetInt32() == projectId);
+
+    Assert.Equal(2, createdProject.GetProperty("taskCount").GetInt32());
+}
+
+[Fact]
+public async Task GetTasks_WithProjectId_ReturnsOnlyTasksInThatProject()
+{
+    await AuthenticateAsync($"filter-{Guid.NewGuid()}@example.com");
+
+    var firstProjectResponse = await _client.PostAsJsonAsync(
+        "/api/projects",
+        new { Name = "Project A" });
+
+    var secondProjectResponse = await _client.PostAsJsonAsync(
+        "/api/projects",
+        new { Name = "Project B" });
+
+    var firstProject = await firstProjectResponse.Content.ReadFromJsonAsync<JsonElement>();
+    var secondProject = await secondProjectResponse.Content.ReadFromJsonAsync<JsonElement>();
+
+    var firstId = firstProject.GetProperty("id").GetInt32();
+    var secondId = secondProject.GetProperty("id").GetInt32();
+
+    await _client.PostAsJsonAsync(
+        "/api/tasks",
+        new { Title = "Task A", Priority = 1, ProjectId = firstId });
+
+    await _client.PostAsJsonAsync(
+        "/api/tasks",
+        new { Title = "Task B", Priority = 1, ProjectId = secondId });
+
+    var response = await _client.GetAsync(
+        $"/api/tasks?projectId={firstId}");
+
+    Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+
+    var result = await response.Content.ReadFromJsonAsync<JsonElement>();
+    var items = result.GetProperty("items");
+
+    Assert.Single(items.EnumerateArray());
+    Assert.Equal("Task A", items[0].GetProperty("title").GetString());
+}
+
+
+[Fact]
+public async Task GetTasks_Search_IsCaseInsensitiveAndTreatsWildcardsLiterally()
+{
+    await AuthenticateAsync($"search-{Guid.NewGuid()}@example.com");
+
+    var titles = new[]
+    {
+        "100% Complete",
+        "100X Complete",
+        "Build_feature",
+        "BuildXfeature"
+    };
+
+    foreach (var title in titles)
+    {
+        var response = await _client.PostAsJsonAsync(
+            "/api/tasks",
+            new { Title = title, Priority = 1 });
+
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+    }
+
+    // A percent sign must be treated as a literal character.
+    var percentResponse = await _client.GetAsync(
+        "/api/tasks?search=%25");
+
+    var percentResult =
+        await percentResponse.Content.ReadFromJsonAsync<JsonElement>();
+
+    var percentItems = percentResult.GetProperty("items");
+
+    Assert.Single(percentItems.EnumerateArray());
+    Assert.Equal(
+        "100% Complete",
+        percentItems[0].GetProperty("title").GetString());
+
+    // An underscore must also be treated literally.
+    var underscoreResponse = await _client.GetAsync(
+        "/api/tasks?search=_");
+
+    var underscoreResult =
+        await underscoreResponse.Content.ReadFromJsonAsync<JsonElement>();
+
+    var underscoreItems = underscoreResult.GetProperty("items");
+
+    Assert.Single(underscoreItems.EnumerateArray());
+    Assert.Equal(
+        "Build_feature",
+        underscoreItems[0].GetProperty("title").GetString());
+
+    // Search must ignore letter casing.
+    var caseResponse = await _client.GetAsync(
+        "/api/tasks?search=bUiLd");
+
+    var caseResult =
+        await caseResponse.Content.ReadFromJsonAsync<JsonElement>();
+
+    Assert.Equal(
+        2,
+        caseResult.GetProperty("items").GetArrayLength());
+}
+
 
 }
