@@ -59,7 +59,10 @@ builder.Services.AddDbContext<AppDbContext>(options =>
 {
     options.UseNpgsql(connectionString);
 
-    if (builder.Environment.IsDevelopment())
+    if (
+        builder.Environment.IsDevelopment() ||
+        builder.Environment.IsEnvironment("Testing")
+    )
     {
         options.LogTo(Console.WriteLine, LogLevel.Information);
     }
@@ -127,8 +130,6 @@ builder.Services.AddCors(options =>
 builder.Services.AddScoped<AuthService>();
 builder.Services.AddScoped<ITaskRepository, EfTaskRepository>();
 builder.Services.AddScoped<TaskService>();
-
-builder.Services.AddScoped<AdminSeeder>();
 
 builder.Services.AddScoped<AdminSeeder>();
 
