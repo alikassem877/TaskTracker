@@ -45,12 +45,47 @@ export function useTaskMutations() {
   onSuccess: invalidateTasks,
 });
 
-  const deleteTask = useMutation({
-    mutationFn: (id: number) =>
-      deleteTaskRequest(id, requireToken()),
+ const deleteTask = useMutation({
+  mutationFn: (id: number) =>
+    deleteTaskRequest(id, requireToken()),
 
-    onSuccess: invalidateTasks,
-  });
+  onMutate: async (id) => {
+    await queryClient.cancelQueries({
+      queryKey: taskQueryKey,
+    });
+
+    const previousQueries =
+      queryClient.getQueriesData<PagedTasks>({
+        queryKey: taskQueryKey,
+      });
+
+    previousQueries.forEach(([key, old]) => {
+      if (!old) return;
+
+      const taskExists = old.items.some(
+        (task) => task.id === id,
+      );
+
+      if (!taskExists) return;
+
+      queryClient.setQueryData<PagedTasks>(key, {
+        ...old,
+        items: old.items.filter((task) => task.id !== id),
+        totalCount: Math.max(0, old.totalCount - 1),
+      });
+    });
+
+    return { previousQueries };
+  },
+
+  onError: (_error, _id, context) => {
+    context?.previousQueries.forEach(([key, data]) => {
+      queryClient.setQueryData(key, data);
+    });
+  },
+
+  onSettled: invalidateTasks,
+});
 
   const toggleTask = useMutation({
     mutationFn: async ({
