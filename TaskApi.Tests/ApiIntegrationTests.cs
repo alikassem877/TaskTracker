@@ -4,6 +4,8 @@ using System.Net;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Configuration;
+using Microsoft.AspNetCore.TestHost;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Logging;
 using TaskTracker.Services;
 using TaskTracker.Data;
@@ -337,6 +339,63 @@ public class ApiIntegrationTests : IAsyncLifetime
             sixthResponse.StatusCode
         );
     }
+
+
+    [Fact]
+    public async Task Login_RateLimit_IsIndependentPerForwardedClientIp()
+    {
+        // Arrange
+        var email = $"ratelimit-ip-{Guid.NewGuid()}@example.com";
+        const string password = "StrongPassword123!";
+
+        var registerResponse = await _client.PostAsJsonAsync(
+            "/api/auth/register",
+            new { Email = email, Password = password });
+
+        Assert.Equal(HttpStatusCode.Created, registerResponse.StatusCode);
+
+        async Task<HttpResponseMessage> LoginFromIpAsync(string ip)
+        {
+            using var request = new HttpRequestMessage(
+                HttpMethod.Post,
+                "/api/auth/login")
+            {
+                Content = JsonContent.Create(new
+                {
+                    Email = email,
+                    Password = password
+                })
+            };
+
+            request.Headers.TryAddWithoutValidation("X-Forwarded-For", ip);
+
+            return await _client.SendAsync(request);
+        }
+
+        // Act: exhaust the first client's limit.
+        for (var i = 0; i < 5; i++)
+        {
+            using var response = await LoginFromIpAsync("203.0.113.10");
+            Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        }
+
+        using var blockedResponse =
+            await LoginFromIpAsync("203.0.113.10");
+
+        // A sixth attempt from the first IP must be blocked.
+        Assert.Equal(
+            HttpStatusCode.TooManyRequests,
+            blockedResponse.StatusCode);
+
+        // A different IP must have its own rate-limit allowance.
+        using var secondClientResponse =
+            await LoginFromIpAsync("203.0.113.20");
+
+        Assert.Equal(
+            HttpStatusCode.OK,
+            secondClientResponse.StatusCode);
+    }
+
 
     [Fact]
     public async Task GetTasks_WithValidToken_ReturnsOk()
@@ -1241,5 +1300,52 @@ public class ApiIntegrationTests : IAsyncLifetime
             await db.Users.CountAsync(user => user.Email == email));
     }
 
+
+    public sealed class UnavailableDatabaseWebApplicationFactory
+        : CustomWebApplicationFactory
+    {
+        protected override void ConfigureWebHost(
+            Microsoft.AspNetCore.Hosting.IWebHostBuilder builder)
+        {
+            base.ConfigureWebHost(builder);
+
+            builder.ConfigureTestServices(services =>
+            {
+                services.RemoveAll<
+                    DbContextOptions<TaskTracker.Data.AppDbContext>>();
+
+                services.AddDbContext<TaskTracker.Data.AppDbContext>(
+                    options => options.UseNpgsql(
+                        "Host=127.0.0.1;Port=1;Database=UnavailableDb;" +
+                        "Username=test;Password=test;Timeout=1"));
+            });
+        }
+    }
+
+
+    public class HealthCheckFailureTests
+    {
+        [Fact]
+        public async Task Health_WhenDatabaseIsUnavailable_Returns503WithoutDetails()
+        {
+            await using var factory =
+                new UnavailableDatabaseWebApplicationFactory();
+
+            using var client = factory.CreateClient();
+
+            var response = await client.GetAsync("/health");
+
+            Assert.Equal(
+                HttpStatusCode.ServiceUnavailable,
+                response.StatusCode);
+
+            var body = await response.Content.ReadAsStringAsync();
+
+            Assert.Contains("Unhealthy", body);
+            Assert.Contains("Unavailable", body);
+            Assert.DoesNotContain("UnavailableDb", body);
+            Assert.DoesNotContain("127.0.0.1", body);
+        }
+    }
 
 }

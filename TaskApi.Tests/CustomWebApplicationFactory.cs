@@ -49,8 +49,8 @@ public class CustomWebApplicationFactory : WebApplicationFactory<Program>
             "Testing");
 
         Environment.SetEnvironmentVariable(
-            "Frontend__Origin",
-            "http://localhost:5173");
+        "AllowedOrigins__0",
+        "http://localhost:5173");
     }
 
     protected override void ConfigureWebHost(IWebHostBuilder builder)

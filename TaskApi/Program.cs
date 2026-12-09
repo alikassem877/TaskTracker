@@ -11,9 +11,36 @@ using TaskApi.DTOs;
 using TaskApi.ExceptionHandlers;
 using TaskTracker.Data;
 using TaskTracker.Repositories;
+using System.Net;
+using Microsoft.AspNetCore.HttpOverrides;
 using TaskTracker.Services;
 
 var builder = WebApplication.CreateBuilder(args);
+
+builder.Services.Configure<ForwardedHeadersOptions>(options =>
+{
+    options.ForwardedHeaders =
+        ForwardedHeaders.XForwardedFor |
+        ForwardedHeaders.XForwardedProto;
+
+    options.ForwardLimit = 1;
+
+    var knownProxies =
+        builder.Configuration
+            .GetSection("ReverseProxy:KnownProxies")
+            .Get<string[]>() ?? [];
+
+    foreach (var proxy in knownProxies)
+    {
+        if (!IPAddress.TryParse(proxy, out var address))
+        {
+            throw new InvalidOperationException(
+                $"Invalid trusted proxy IP address: {proxy}");
+        }
+
+        options.KnownProxies.Add(address);
+    }
+});
 
 builder.Services.AddRateLimiter(options =>
 {
@@ -112,15 +139,22 @@ builder.Services.AddAuthorization(options =>
         policy.RequireRole("Admin"));
 });
 
-var frontendOrigin = builder.Configuration["Frontend:Origin"]
-    ?? throw new InvalidOperationException(
-        "Frontend:Origin is not configured.");
+var allowedOrigins =
+    builder.Configuration.GetSection("AllowedOrigins").Get<string[]>()
+    ?? [];
+
+if (allowedOrigins.Length == 0 ||
+    allowedOrigins.Any(string.IsNullOrWhiteSpace))
+{
+    throw new InvalidOperationException(
+        "At least one valid AllowedOrigins entry must be configured.");
+}
 
 builder.Services.AddCors(options =>
 {
     options.AddPolicy("Frontend", policy =>
     {
-        policy.WithOrigins(frontendOrigin)
+        policy.WithOrigins(allowedOrigins)
             .AllowAnyHeader()
             .AllowAnyMethod();
     });
@@ -162,6 +196,7 @@ if (app.Environment.IsDevelopment())
     app.MapOpenApi();
 }
 
+app.UseForwardedHeaders();
 app.UseRateLimiter();
 app.UseCors("Frontend");
 app.UseAuthentication();
@@ -511,18 +546,46 @@ app.MapDelete("/api/projects/{id:int}", async (
 }).RequireAuthorization();
 
 
+
 app.MapGet("/health", async (
     AppDbContext db,
+    ILogger<Program> logger,
     CancellationToken cancellationToken) =>
 {
-    var isConnected = await db.Database.CanConnectAsync(cancellationToken);
+    try
+    {
+        var isConnected =
+            await db.Database.CanConnectAsync(cancellationToken);
 
-    return isConnected
-        ? Results.Ok(new { status = "Healthy", database = "Connected" })
-        : Results.Json(
+        if (!isConnected)
+        {
+            logger.LogWarning("Health check failed: database unavailable.");
+
+            return Results.Json(
+                new { status = "Unhealthy", database = "Unavailable" },
+                statusCode: StatusCodes.Status503ServiceUnavailable);
+        }
+
+        return Results.Ok(
+            new { status = "Healthy", database = "Connected" });
+    }
+    catch (OperationCanceledException)
+        when (cancellationToken.IsCancellationRequested)
+    {
+        throw;
+    }
+    catch (Exception exception)
+    {
+        logger.LogError(
+            exception,
+            "Health check failed while connecting to the database.");
+
+        return Results.Json(
             new { status = "Unhealthy", database = "Unavailable" },
             statusCode: StatusCodes.Status503ServiceUnavailable);
+    }
 });
+
 
 // GET: Paginated users with task counts (Admin only)
 app.MapGet("/api/admin/users", async (
