@@ -29,7 +29,7 @@ public class InMemoryTaskRepository : ITaskRepository
             query = query.Where(task => task.Priority == priority.Value);
 
         if (projectId.HasValue)
-           query = query.Where(task => task.ProjectId == projectId.Value);
+            query = query.Where(task => task.ProjectId == projectId.Value);
 
         if (!string.IsNullOrWhiteSpace(search))
             query = query.Where(task =>

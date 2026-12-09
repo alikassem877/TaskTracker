@@ -38,17 +38,17 @@ public class TaskService(ITaskRepository taskRepository)
     string? search,
     int? projectId,
     CancellationToken cancellationToken = default)
-{
-    return await taskRepository.GetAllAsync(
-        userId,
-        page,
-        pageSize,
-        isDone,
-        priority,
-        search,
-        projectId,
-        cancellationToken);
-}
+    {
+        return await taskRepository.GetAllAsync(
+            userId,
+            page,
+            pageSize,
+            isDone,
+            priority,
+            search,
+            projectId,
+            cancellationToken);
+    }
 
     public async Task<TaskItem> GetTaskByIdAsync(
         int id,
@@ -79,14 +79,14 @@ public class TaskService(ITaskRepository taskRepository)
     int id,
     int userId,
     CancellationToken cancellationToken = default)
-{
-    var task = await GetTaskByIdAsync(id, userId, cancellationToken);
+    {
+        var task = await GetTaskByIdAsync(id, userId, cancellationToken);
 
-    await UpdateTaskAsync(
-        task with { IsDone = false },
-        userId,
-        cancellationToken);
-}
+        await UpdateTaskAsync(
+            task with { IsDone = false },
+            userId,
+            cancellationToken);
+    }
 
     public async Task DeleteTaskAsync(
         int id,
@@ -105,12 +105,12 @@ public class TaskService(ITaskRepository taskRepository)
     TaskItem task,
     int userId,
     CancellationToken cancellationToken = default)
-{
-    var updated = await taskRepository.UpdateAsync(
-        task, userId, cancellationToken);
+    {
+        var updated = await taskRepository.UpdateAsync(
+            task, userId, cancellationToken);
 
-    if (!updated)
-        throw new TaskNotFoundException(
-            $"Task with ID {task.Id} was not found.");
-}
+        if (!updated)
+            throw new TaskNotFoundException(
+                $"Task with ID {task.Id} was not found.");
+    }
 }

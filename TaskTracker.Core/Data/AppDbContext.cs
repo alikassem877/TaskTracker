@@ -66,10 +66,10 @@ public class AppDbContext(DbContextOptions<AppDbContext> options)
                 .HasMaxLength(100);
 
             entity.HasIndex(project => new
-                {
-                    project.UserId,
-                    project.Name
-                })
+            {
+                project.UserId,
+                project.Name
+            })
                 .IsUnique();
 
             entity.HasOne<User>()
