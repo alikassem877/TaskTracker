@@ -1,0 +1,11 @@
+.git
+.github
+.vs
+**/bin/
+**/obj/
+**/node_modules/
+**/TestResults/
+**/.env
+**/.env.*
+!**/.env.example
+TaskApi/appsettings.Development.json
