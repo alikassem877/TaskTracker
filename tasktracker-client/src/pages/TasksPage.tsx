@@ -107,6 +107,21 @@ export default function TasksPage() {
     search: searchParams.get("search") ?? undefined,
   });
 
+    const [showColdStartMessage, setShowColdStartMessage] = useState(false);
+
+  useEffect(() => {
+    if (!isLoading) {
+      setShowColdStartMessage(false);
+      return;
+    }
+
+    const timeout = window.setTimeout(() => {
+      setShowColdStartMessage(true);
+    }, 5000);
+
+    return () => window.clearTimeout(timeout);
+  }, [isLoading]);
+
   const { data: projects = [] } = useProjects();
 
   const { addTask, deleteTask, toggleTask } = useTaskMutations();
@@ -203,7 +218,13 @@ export default function TasksPage() {
             : `${totalCount} total tasks`}
       </p>
 
-      {isLoading && <p>Loading tasks...</p>}
+      {isLoading && (
+  <p role="status">
+    {showColdStartMessage
+      ? "Waking up the server. This can take up to a minute..."
+      : "Loading tasks..."}
+  </p>
+)}
 
       {isFetching && !isLoading && <p>Updating tasks...</p>}
 
