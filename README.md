@@ -1,158 +1,164 @@
 # TaskTracker
 
-A full-stack task management application built with **ASP.NET Core, React, TypeScript, and PostgreSQL**. Users can register, log in, and manage their own tasks through a protected interface.
+A full-stack task management application built with ASP.NET Core, React, TypeScript, and PostgreSQL.
+
+## Live Demo
+
+- **Frontend:** https://tasktracker71.netlify.app
+- **Backend API:** https://tasktracker-api-botc.onrender.com
+- **Health Check:** https://tasktracker-api-botc.onrender.com/health
 
 ## Features
 
-### Backend
-- User registration and JWT authentication
-- Secure password hashing
-- User-specific task ownership
-- Create, complete, reopen, and delete tasks
-- Pagination, filtering, and search
-- Login rate limiting
-- Input validation and consistent API error handling
-- Health checks and CORS configuration
-- PostgreSQL indexing for common task queries
-
-### Frontend
-- React with TypeScript
-- Protected and guest routes
-- Login and registration
-- Task creation and management
-- Task filtering and pagination
-- TanStack Query for server-state management
-- Optimistic updates with rollback on failure
-- API error handling and automatic logout on HTTP 401
-- Form validation with Zod
+- User registration and JWT authentication.
+- Password hashing and role-based authorization.
+- Administrator seeding through configuration.
+- Protection against concurrent removal of the last administrator.
+- Project and task management.
+- Search, filtering, priorities, and pagination.
+- Login rate limiting and configurable CORS.
+- Database health checks and integration tests.
 
 ## Technology Stack
 
-| Area | Technologies |
-|---|---|
-| Backend | C#, ASP.NET Core Minimal APIs |
-| Database | PostgreSQL, Entity Framework Core |
-| Authentication | JWT |
-| Frontend | React, TypeScript, Vite |
-| Server State | TanStack Query |
-| Validation | Zod |
-| Testing | xUnit, Vitest |
-| Version Control | Git, GitHub |
+- C#, ASP.NET Core Minimal APIs, .NET 11
+- Entity Framework Core, Npgsql, PostgreSQL
+- React 19, TypeScript, Vite
+- React Router, TanStack Query
+- xUnit, Vitest
+- Docker, Render, Neon, Netlify
 
-## Project Structure
+## Architecture
 
-```text
-TaskTracker/
-├── TaskApi/
-├── TaskTracker.Core/
-├── TaskApi.Tests/
-├── tasktracker-client/
-│   ├── src/
-│   ├── package.json
-│   └── ...
-├── docs/
-│   └── performance-benchmark.md
-├── TaskManagement.slnx
-└── README.md
-```
+The React frontend is hosted on Netlify and communicates with the ASP.NET Core API on Render over HTTPS. The API uses Entity Framework Core and Npgsql to access PostgreSQL hosted on Neon.
 
-## Getting Started
+Browser → React/TypeScript (Netlify) → ASP.NET Core API (Render) → Entity Framework Core → PostgreSQL (Neon).
 
-### Prerequisites
+## Local Development
 
-- .NET SDK 11
-- PostgreSQL
-- Node.js and npm
+Requirements: .NET 11 SDK, Node.js, npm, and PostgreSQL.
 
-### 1. Clone the repository
+Clone the repository:
 
 ```bash
 git clone https://github.com/alikassem877/TaskTracker.git
 cd TaskTracker
 ```
 
-### 2. Configure the backend
+Configure backend User Secrets for:
 
-Initialize User Secrets:
+- `ConnectionStrings:DefaultConnection`
+- `Jwt:Key`
+- `Jwt:Issuer`
+- `Jwt:Audience`
+
+Optional administrator seeding:
+
+- `AdminSeed:Email`
+- `AdminSeed:Password`
+
+Use separate development credentials and a development database.
+
+Apply migrations:
 
 ```bash
-dotnet user-secrets init --project ./TaskApi
+dotnet ef database update --project ./TaskTracker.Core --startup-project ./TaskApi
+```
 
-### 3. Run the API
+Run the API:
 
 ```bash
-dotnet run --project TaskApi
+dotnet run --project ./TaskApi
 ```
 
-The API runs at:
-
-```text
-http://localhost:5205
-```
-
-### 4. Configure and run the frontend
-
-Open another terminal:
+Run the frontend:
 
 ```bash
 cd tasktracker-client
 npm install
-```
-
-Create a `.env.local` file inside `tasktracker-client`:
-
-```env
-VITE_API_URL=http://localhost:5205
-```
-
-Start the development server:
-
-```bash
 npm run dev
 ```
 
-The frontend runs at:
+Local frontend configuration in `.env.local`:
 
 ```text
-http://localhost:5173
+VITE_API_URL=http://localhost:5205
+```
+
+## Production Environment Variables
+
+Backend:
+
+- `ASPNETCORE_ENVIRONMENT`
+- `ConnectionStrings__DefaultConnection`
+- `Jwt__Key`
+- `Jwt__Issuer`
+- `Jwt__Audience`
+- `AdminSeed__Email`
+- `AdminSeed__Password`
+- `AllowedOrigins__0`
+
+Frontend:
+
+- `VITE_API_URL`
+
+Configure values in the hosting platform. Never commit credentials.
+
+## Database Migrations
+
+Production migrations use an explicitly reviewed idempotent SQL script rather than running `Migrate()` on every startup.
+
+Script: `docs/migrations-idempotent.sql`
+
+Generate it with:
+
+```bash
+dotnet ef migrations script --idempotent
 ```
 
 ## Testing
 
-### Backend tests
-
-From the repository root:
+Backend:
 
 ```bash
 dotnet test TaskManagement.slnx
 ```
 
-### Frontend tests
-
-From `tasktracker-client`:
+Frontend:
 
 ```bash
+cd tasktracker-client
 npm test
-```
-
-### Frontend production build
-
-```bash
 npm run build
 ```
 
-## PostgreSQL Performance Benchmark
+Performance benchmark results: `docs/performance-benchmark.md`.
 
-The project includes a benchmark documenting the effect of a composite index on `(UserId, IsDone)`.
+## Deployment
 
-The recorded execution-plan change was:
+| Component | Platform |
+|---|---|
+| Frontend | Netlify |
+| API | Render |
+| Database | Neon |
+| API container | Docker |
 
-**Sequential Scan → Bitmap Index Scan → Bitmap Heap Scan**
+The frontend is built from `tasktracker-client` and published from `dist`. The API uses the repository Dockerfile. Netlify uses a fallback rewrite to `index.html` for client-side routes.
 
-The benchmark includes the before-and-after execution plans and measurements using `EXPLAIN ANALYZE` and `BUFFERS`.
+Free hosting plans have usage limits and may introduce cold starts or sleeping services.
 
-See [docs/performance-benchmark.md](docs/performance-benchmark.md) for the methodology and results.
+## Security
 
-## License
+- Separate development and production credentials.
+- Password hashing and JWT authorization.
+- Configured CORS origins, not `AllowAnyOrigin`.
+- Login rate limiting.
+- Sensitive SQL logging restricted to development and testing.
 
-This project is available as an open-source repository on GitHub.
+## What I Would Improve Next
+
+- Automated CI/CD workflows.
+- More end-to-end frontend tests.
+- Centralized production monitoring.
+- Improved database migration automation.
+- More collaboration features.
