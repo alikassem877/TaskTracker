@@ -20,4 +20,6 @@ COPY --from=build /app/publish .
 ENV ASPNETCORE_HTTP_PORTS=10000
 EXPOSE 10000
 
+USER $APP_UID
+
 ENTRYPOINT ["sh", "-c", "export ASPNETCORE_HTTP_PORTS=${PORT:-10000}; exec dotnet TaskApi.dll"]
