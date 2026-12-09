@@ -2,6 +2,7 @@
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.Logging;
 using TaskTracker.Data;
 using TaskTracker.Models;
 
@@ -9,7 +10,8 @@ namespace TaskTracker.Services;
 
 public class AdminSeeder(
     AppDbContext context,
-    IConfiguration configuration)
+    IConfiguration configuration,
+    ILogger<AdminSeeder> logger)
 {
     private readonly PasswordHasher<User> passwordHasher = new();
 
@@ -19,7 +21,6 @@ public class AdminSeeder(
         var email = configuration["AdminSeed:Email"];
         var password = configuration["AdminSeed:Password"];
 
-        // Seeding is optional when no admin credentials are configured.
         if (string.IsNullOrWhiteSpace(email) &&
             string.IsNullOrWhiteSpace(password))
         {
@@ -36,29 +37,30 @@ public class AdminSeeder(
 
         email = email.Trim().ToLowerInvariant();
 
-        var admin = await context.Users
+        var existingUser = await context.Users
             .FirstOrDefaultAsync(
                 user => user.Email == email,
                 cancellationToken);
 
-        if (admin is null)
+        if (existingUser is not null)
         {
-            admin = new User
-            {
-                Email = email,
-                PasswordHash = string.Empty,
-                Role = "Admin"
-            };
+            logger.LogWarning(
+                "Admin seeding skipped because an account with the configured email already exists.");
 
-            admin.PasswordHash =
-                passwordHasher.HashPassword(admin, password);
-
-            context.Users.Add(admin);
+            return;
         }
-        else
+
+        var admin = new User
         {
-            admin.Role = "Admin";
-        }
+            Email = email,
+            PasswordHash = string.Empty,
+            Role = "Admin"
+        };
+
+        admin.PasswordHash =
+            passwordHasher.HashPassword(admin, password);
+
+        context.Users.Add(admin);
 
         await context.SaveChangesAsync(cancellationToken);
     }

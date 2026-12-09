@@ -237,22 +237,22 @@ app.MapPost("/api/tasks", async (
     var userId = GetUserId(user);
 
     if (request.ProjectId.HasValue)
-{
-    var projectExists = await db.Projects.AnyAsync(
-        project => project.Id == request.ProjectId.Value &&
-                   project.UserId == userId,
+    {
+        var projectExists = await db.Projects.AnyAsync(
+            project => project.Id == request.ProjectId.Value &&
+                       project.UserId == userId,
+            cancellationToken);
+
+        if (!projectExists)
+            return Results.NotFound();
+    }
+
+    var task = await service.AddTaskAsync(
+        request.Title,
+        request.Priority,
+        userId,
+        request.ProjectId,
         cancellationToken);
-
-    if (!projectExists)
-        return Results.NotFound();
-}
-
-   var task = await service.AddTaskAsync(
-    request.Title,
-    request.Priority,
-    userId,
-    request.ProjectId,
-    cancellationToken);
 
     return Results.Created($"/api/tasks/{task.Id}", task);
 }).RequireAuthorization();
@@ -578,24 +578,35 @@ app.MapPut("/api/admin/users/{id:int}/role", async (
     if (id == currentUserId && request.Role == "User")
         return Results.BadRequest("Administrators cannot demote themselves.");
 
+    await using var transaction =
+        await db.Database.BeginTransactionAsync(cancellationToken);
+
+    // Serialize role changes across concurrent requests.
+    await db.Database.ExecuteSqlRawAsync(
+        "SELECT pg_advisory_xact_lock(74201931)",
+        cancellationToken);
+
+    var adminCount = await db.Users
+        .CountAsync(user => user.Role == "Admin", cancellationToken);
+
     var user = await db.Users
         .FirstOrDefaultAsync(user => user.Id == id, cancellationToken);
 
     if (user is null)
         return Results.NotFound();
 
-    if (user.Role == "Admin" && request.Role == "User")
+    if (user.Role == "Admin" &&
+        request.Role == "User" &&
+        adminCount <= 1)
     {
-        var adminCount = await db.Users
-            .CountAsync(user => user.Role == "Admin", cancellationToken);
-
-        if (adminCount <= 1)
-            return Results.BadRequest("Cannot demote the last administrator.");
+        return Results.BadRequest(
+            "Cannot demote the last administrator.");
     }
 
     user.Role = request.Role;
 
     await db.SaveChangesAsync(cancellationToken);
+    await transaction.CommitAsync(cancellationToken);
 
     return Results.NoContent();
 })
