@@ -155,6 +155,19 @@ Free hosting plans have usage limits and may introduce cold starts or sleeping s
 - Login rate limiting.
 - Sensitive SQL logging restricted to development and testing.
 
+## Docker Image Optimization
+
+Compared a single-stage Docker build with the multi-stage production build.
+
+| Build | Image Content Size |
+|---|---:|
+| Single-stage baseline (.NET SDK) | 530 MB |
+| Multi-stage production (.NET runtime) | 116 MB |
+
+The multi-stage image is approximately 78.1% smaller.
+The final image contains the published application and runtime,
+without the .NET SDK or build tools.
+
 ## What I Would Improve Next
 
 - Automated CI/CD workflows.
