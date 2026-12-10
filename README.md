@@ -28,6 +28,23 @@ A full-stack task management application built with ASP.NET Core, React, TypeScr
 - xUnit, Vitest
 - Docker, Render, Neon, Netlify
 
+
+## .NET Support Policy
+
+This project targets .NET 11 (Standard Term Support).
+
+.NET 11 was released in November 2026 and is supported until November 2028. The project uses .NET 11 intentionally and should receive regular servicing updates.
+
+Official support policy:
+https://learn.microsoft.com/en-us/dotnet/core/releases-and-support
+
+## Recruiter Demo Access
+
+The live application supports public user registration.
+
+A dedicated demo account for administrator-only features can be provisioned on request. Production credentials are never committed to this repository.
+
+
 ## Architecture
 
 The React frontend is hosted on Netlify and communicates with the ASP.NET Core API on Render over HTTPS. The API uses Entity Framework Core and Npgsql to access PostgreSQL hosted on Neon.
@@ -104,17 +121,24 @@ Frontend:
 
 Configure values in the hosting platform. Never commit credentials.
 
+
 ## Database Migrations
 
 Production migrations use an explicitly reviewed idempotent SQL script rather than running `Migrate()` on every startup.
 
 Script: `docs/migrations-idempotent.sql`
 
-Generate it with:
+Generate or regenerate it from the repository root:
 
 ```bash
-dotnet ef migrations script --idempotent
+dotnet ef migrations script --idempotent \
+  --project ./TaskTracker.Core \
+  --startup-project ./TaskApi \
+  --output ./docs/migrations-idempotent.sql
 ```
+
+Review the generated SQL before applying it to production.
+
 
 ## Testing
 
