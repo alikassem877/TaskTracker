@@ -550,6 +550,7 @@ app.MapDelete("/api/projects/{id:int}", async (
 
 
 
+
 app.MapGet("/health", async (
     AppDbContext db,
     ILogger<Program> logger,
@@ -562,11 +563,13 @@ app.MapGet("/health", async (
 
         if (!isConnected)
         {
-            logger.LogWarning("Health check failed: database unavailable.");
+            logger.LogWarning(
+                "Health check failed: database unavailable.");
 
-            return Results.Json(
-                new { status = "Unhealthy", database = "Unavailable" },
-                statusCode: StatusCodes.Status503ServiceUnavailable);
+            return Results.Problem(
+                statusCode: StatusCodes.Status503ServiceUnavailable,
+                title: "Service Unavailable",
+                detail: "The database is currently unavailable.");
         }
 
         return Results.Ok(
@@ -583,11 +586,13 @@ app.MapGet("/health", async (
             exception,
             "Health check failed while connecting to the database.");
 
-        return Results.Json(
-            new { status = "Unhealthy", database = "Unavailable" },
-            statusCode: StatusCodes.Status503ServiceUnavailable);
+        return Results.Problem(
+            statusCode: StatusCodes.Status503ServiceUnavailable,
+            title: "Service Unavailable",
+            detail: "The database is currently unavailable.");
     }
 });
+
 
 
 // GET: Paginated users with task counts (Admin only)

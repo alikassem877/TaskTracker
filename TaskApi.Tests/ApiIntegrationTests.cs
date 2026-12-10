@@ -1325,27 +1325,45 @@ public class ApiIntegrationTests : IAsyncLifetime
 
     public class HealthCheckFailureTests
     {
-        [Fact]
-        public async Task Health_WhenDatabaseIsUnavailable_Returns503WithoutDetails()
-        {
-            await using var factory =
-                new UnavailableDatabaseWebApplicationFactory();
+        
+[Fact]
+public async Task Health_WhenDatabaseIsUnavailable_Returns503ProblemDetails()
+{
+    await using var factory =
+        new UnavailableDatabaseWebApplicationFactory();
 
-            using var client = factory.CreateClient();
+    using var client = factory.CreateClient();
 
-            var response = await client.GetAsync("/health");
+    var response = await client.GetAsync("/health");
 
-            Assert.Equal(
-                HttpStatusCode.ServiceUnavailable,
-                response.StatusCode);
+    Assert.Equal(
+        HttpStatusCode.ServiceUnavailable,
+        response.StatusCode);
 
-            var body = await response.Content.ReadAsStringAsync();
+    Assert.Equal(
+        "application/problem+json",
+        response.Content.Headers.ContentType?.MediaType);
 
-            Assert.Contains("Unhealthy", body);
-            Assert.Contains("Unavailable", body);
-            Assert.DoesNotContain("UnavailableDb", body);
-            Assert.DoesNotContain("127.0.0.1", body);
-        }
+    var body = await response.Content.ReadFromJsonAsync<JsonElement>();
+
+    Assert.Equal(
+        503,
+        body.GetProperty("status").GetInt32());
+
+    Assert.Equal(
+        "Service Unavailable",
+        body.GetProperty("title").GetString());
+
+    Assert.Equal(
+        "The database is currently unavailable.",
+        body.GetProperty("detail").GetString());
+
+    var json = body.GetRawText();
+
+    Assert.DoesNotContain("UnavailableDb", json);
+    Assert.DoesNotContain("127.0.0.1", json);
+}
+
     }
 
 }
