@@ -13,7 +13,7 @@ public class TaskServiceTests
 
         var result = await service.AddTaskAsync("Learn C#", Priority.High, 1);
 
-        Assert.Equal("Learn Java", result.Title);
+        Assert.Equal("Learn C#", result.Title);
         Assert.Equal(Priority.High, result.Priority);
         Assert.Equal(1, result.UserId);
         Assert.Single(repository.Tasks);
