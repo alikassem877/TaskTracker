@@ -14,7 +14,7 @@ RUN dotnet publish "TaskApi.csproj" -c Release -o /app/publish --no-restore
 
 FROM busybox:1.36.1 AS healthcheck
 
-FROM mcr.microsoft.com/dotnet/aspnet:11.0.0 AS final
+FROM mcr.microsoft.com/dotnet/aspnet:11.0.1 AS final
 WORKDIR /app
 
 COPY --from=build /app/publish .
