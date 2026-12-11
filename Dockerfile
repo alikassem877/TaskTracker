@@ -12,7 +12,7 @@ WORKDIR /src/TaskApi
 
 RUN dotnet publish "TaskApi.csproj" -c Release -o /app/publish --no-restore
 
-FROM busybox:1.36.1 AS healthcheck
+FROM busybox:1.38.0 AS healthcheck
 
 FROM mcr.microsoft.com/dotnet/aspnet:11.0.0 AS final
 WORKDIR /app
