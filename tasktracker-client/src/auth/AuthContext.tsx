@@ -1,22 +1,19 @@
 import {
-  createContext,
-  useContext,
   useState,
   useMemo,
   useCallback,
   type ReactNode,
 } from "react";
 
-import { queryClient, } from "../queryClient";
+import { queryClient } from "../queryClient";
+import { AuthContext } from "./AuthContextDefinition";
 
-interface AuthContextValue {
+export interface AuthContextValue {
   token: string | null;
   userId: number | null;
   login: (token: string, userId: number) => void;
   logout: () => void;
 }
-
-const AuthContext = createContext<AuthContextValue | null>(null);
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [token, setToken] = useState<string | null>(null);
@@ -43,14 +40,4 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       {children}
     </AuthContext.Provider>
   );
-}
-
-export function useAuth() {
-  const context = useContext(AuthContext);
-
-  if (!context) {
-    throw new Error("useAuth must be used within AuthProvider.");
-  }
-
-  return context;
 }

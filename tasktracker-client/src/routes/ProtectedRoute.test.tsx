@@ -1,4 +1,3 @@
-
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { render, screen } from "@testing-library/react";
 import { MemoryRouter, Route, Routes, useLocation } from "react-router";
@@ -9,7 +8,7 @@ const authState = vi.hoisted(() => ({
   token: null as string | null,
 }));
 
-vi.mock("../auth/AuthContext", () => ({
+vi.mock("../auth/useAuth", () => ({
   useAuth: () => ({ token: authState.token }),
 }));
 
@@ -25,10 +24,7 @@ function LocationProbe() {
   );
 }
 
-function renderRoutes(initialEntry: {
-  pathname: string;
-  state?: unknown;
-}) {
+function renderRoutes(initialEntry: { pathname: string; state?: unknown }) {
   return render(
     <MemoryRouter initialEntries={[initialEntry]}>
       <Routes>

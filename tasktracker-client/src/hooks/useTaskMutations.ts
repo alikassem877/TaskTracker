@@ -8,7 +8,7 @@ import {
   reopenTask,
 } from "../api/taskApi";
 
-import { useAuth } from "../auth/AuthContext";
+import { useAuth } from "../auth/useAuth";
 import type { Priority, PagedTasks } from "../types";
 
 export function useTaskMutations() {

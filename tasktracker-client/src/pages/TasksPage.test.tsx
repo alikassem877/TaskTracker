@@ -1,9 +1,4 @@
-import {
-  fireEvent,
-  render,
-  screen,
-  waitFor,
-} from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, it, expect, vi } from "vitest";
 import { MemoryRouter, useLocation } from "react-router";
@@ -11,7 +6,7 @@ import { MemoryRouter, useLocation } from "react-router";
 import TasksPage from "./TasksPage";
 import { useTasks } from "../hooks/useTasks";
 
-vi.mock("../auth/AuthContext", () => ({
+vi.mock("../auth/useAuth", () => ({
   useAuth: () => ({ logout: vi.fn() }),
 }));
 
@@ -46,11 +41,7 @@ afterEach(() => {
 function LocationProbe() {
   const location = useLocation();
 
-  return (
-    <output data-testid="current-search">
-      {location.search}
-    </output>
-  );
+  return <output data-testid="current-search">{location.search}</output>;
 }
 
 describe("TasksPage filters", () => {
@@ -88,9 +79,7 @@ describe("TasksPage URL validation", () => {
     async (page) => {
       render(
         <MemoryRouter
-          initialEntries={[
-            `/?page=${page}&filter=hacked&projectId=-3`,
-          ]}
+          initialEntries={[`/?page=${page}&filter=hacked&projectId=-3`]}
         >
           <TasksPage />
         </MemoryRouter>,
@@ -106,9 +95,10 @@ describe("TasksPage URL validation", () => {
         );
       });
 
-      expect(
-        screen.getByRole("button", { name: "All" }),
-      ).toHaveAttribute("aria-pressed", "true");
+      expect(screen.getByRole("button", { name: "All" })).toHaveAttribute(
+        "aria-pressed",
+        "true",
+      );
     },
   );
 });
@@ -141,9 +131,9 @@ describe("TasksPage search debounce", () => {
       { timeout: 2000 },
     );
 
-    const searchCalls = vi.mocked(useTasks).mock.calls.filter(
-      ([args]) => args.search === "react",
-    );
+    const searchCalls = vi
+      .mocked(useTasks)
+      .mock.calls.filter(([args]) => args.search === "react");
 
     expect(searchCalls).toHaveLength(1);
   });

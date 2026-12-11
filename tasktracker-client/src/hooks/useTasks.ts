@@ -1,6 +1,6 @@
 
 import { useQuery, keepPreviousData } from "@tanstack/react-query";
-import { useAuth } from "../auth/AuthContext";
+import { useAuth } from "../auth/useAuth";
 import { getTasks } from "../api/taskApi";
 
 export type TaskFilter = "All" | "Active" | "Done";

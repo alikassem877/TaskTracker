@@ -25,7 +25,7 @@ vi.mock("../api/taskApi", () => ({
   reopenTask: vi.fn(),
 }));
 
-vi.mock("../auth/AuthContext", () => ({
+vi.mock("../auth/useAuth", () => ({
   useAuth: () => ({ token: "test-token", userId: 1 }),
 }));
 
@@ -159,15 +159,13 @@ it("removes a task immediately and restores it when deletion fails", async () =>
   expect(screen.getByTestId("task-count")).toHaveTextContent("1");
 
   await act(async () => {
-    fireEvent.click(
-      screen.getByRole("button", { name: "Delete task" }),
-    );
+    fireEvent.click(screen.getByRole("button", { name: "Delete task" }));
   });
 
   await waitFor(() => {
-  expect(screen.getByTestId("task-count")).toHaveTextContent("0");
-  expect(screen.getByTestId("task-title")).toHaveTextContent("No tasks");
-});
+    expect(screen.getByTestId("task-count")).toHaveTextContent("0");
+    expect(screen.getByTestId("task-title")).toHaveTextContent("No tasks");
+  });
 
   await act(async () => {
     rejectRequest(new Error("Server error: 500"));
