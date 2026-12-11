@@ -10,15 +10,16 @@ using TaskTracker.Data;
 public class CustomWebApplicationFactory : WebApplicationFactory<Program>
 {
     public CustomWebApplicationFactory()
-    {
-        var secrets = new ConfigurationBuilder()
-            .AddUserSecrets<Program>()
-            .Build();
+{
+    var configuration = new ConfigurationBuilder()
+        .AddUserSecrets<Program>()
+        .AddEnvironmentVariables()
+        .Build();
 
-        var originalConnectionString =
-            secrets.GetConnectionString("DefaultConnection")
-            ?? throw new InvalidOperationException(
-                "DefaultConnection is missing from user secrets.");
+    var originalConnectionString =
+        configuration.GetConnectionString("DefaultConnection")
+        ?? throw new InvalidOperationException(
+            "DefaultConnection is missing from user secrets and environment variables.");
 
         var testConnectionString =
             new NpgsqlConnectionStringBuilder(originalConnectionString)
