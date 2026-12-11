@@ -1,5 +1,6 @@
 # TaskTracker
 
+[![CI](https://github.com/alikassem877/TaskTracker/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/alikassem877/TaskTracker/actions/workflows/ci.yml)
 A full-stack task management application built with ASP.NET Core, React, TypeScript, and PostgreSQL.
 
 ## Live Demo
