@@ -28,7 +28,8 @@ A full-stack task management application built with ASP.NET Core, React, TypeScr
 - React 19, TypeScript, Vite
 - React Router, TanStack Query
 - xUnit, Vitest
-- Docker, Render, Neon, Netlify
+- Docker, GitHub Actions
+- Render, Neon, Netlify
 
 ## .NET Support Policy
 
@@ -41,15 +42,41 @@ https://learn.microsoft.com/en-us/dotnet/core/releases-and-support
 
 ## Recruiter Demo Access
 
-Public user registration is available on the live application. Recruiters can create a standard user account directly. Administrator access is not publicly exposed.
+Public user registration is available on the live application. Recruiters can create a standard user account directly.
+
+Administrator access is not publicly exposed.
 
 ## Architecture
 
-The React frontend is hosted on Netlify and communicates with the ASP.NET Core API on Render over HTTPS. The API uses Entity Framework Core and Npgsql to access PostgreSQL hosted on Neon.
+The application uses a separately deployed React frontend, ASP.NET Core API, and PostgreSQL database.
 
-**Architecture flow:**
+```mermaid
+flowchart LR
+    A[Browser] --> B[React + TypeScript]
+    B -->|HTTPS| C[ASP.NET Core API]
+    C --> D[Entity Framework Core]
+    D --> E[(PostgreSQL)]
 
-Browser → React/TypeScript (Netlify) → ASP.NET Core API (Render) → Entity Framework Core → PostgreSQL (Neon).
+    B -. Hosted on .-> F[Netlify]
+    C -. Hosted on .-> G[Render]
+    E -. Hosted on .-> H[Neon]
+```
+
+- **Frontend:** React application hosted on Netlify.
+- **Backend:** ASP.NET Core API hosted on Render.
+- **Database:** PostgreSQL hosted on Neon.
+- **Communication:** HTTPS requests between the frontend and API.
+
+## Design Decisions and Tradeoffs
+
+| Decision | Reason | Tradeoff |
+|---|---|---|
+| ASP.NET Core Minimal APIs | Lightweight endpoints and built-in dependency injection. | Requires deliberate organization as the application grows. |
+| PostgreSQL with EF Core | Relational data integrity and maintainable database access. | Requires migration management and query-performance monitoring. |
+| JWT authentication | Stateless authentication between frontend and API. | Token expiration and secure storage require careful handling. |
+| Separate frontend and backend deployments | Independent builds and deployments. | Requires correct CORS and environment configuration. |
+| Testcontainers | Integration tests against a real PostgreSQL database. | Tests require Docker and take longer than isolated unit tests. |
+| Explicit production SQL migrations | Reviewed and controlled database schema changes. | Requires a deliberate migration step during deployment. |
 
 ## API Documentation
 
@@ -66,6 +93,8 @@ git clone https://github.com/alikassem877/TaskTracker.git
 cd TaskTracker
 ```
 
+### Backend Configuration
+
 Configure backend User Secrets:
 
 - `ConnectionStrings:DefaultConnection`
@@ -80,19 +109,19 @@ Optional administrator seeding:
 
 Use separate development credentials and a development database.
 
-Apply migrations:
+### Apply Database Migrations
 
 ```bash
 dotnet ef database update --project ./TaskTracker.Core --startup-project ./TaskApi
 ```
 
-Run the API:
+### Run the API
 
 ```bash
 dotnet run --project ./TaskApi
 ```
 
-Run the frontend:
+### Run the Frontend
 
 ```bash
 cd tasktracker-client
@@ -127,17 +156,14 @@ Configure values in the hosting platform. Never commit credentials.
 
 ## Database Migrations
 
-Production migrations use an explicitly reviewed idempotent SQL script rather than running `Migrate()` on every startup.
+Production migrations use an explicitly reviewed idempotent SQL script rather than running `Migrate()` on every application startup.
 
 Script: `docs/migrations-idempotent.sql`
 
 Generate or regenerate it from the repository root:
 
 ```bash
-dotnet ef migrations script --idempotent \
-  --project ./TaskTracker.Core \
-  --startup-project ./TaskApi \
-  --output ./docs/migrations-idempotent.sql
+dotnet ef migrations script --idempotent --project ./TaskTracker.Core --startup-project ./TaskApi --output ./docs/migrations-idempotent.sql
 ```
 
 Review the generated SQL before applying it to production.
@@ -158,6 +184,8 @@ npm test
 npm run build
 ```
 
+Backend integration tests use Testcontainers with PostgreSQL.
+
 Performance benchmark results: `docs/performance-benchmark.md`.
 
 ## Deployment
@@ -169,7 +197,9 @@ Performance benchmark results: `docs/performance-benchmark.md`.
 | Database | Neon |
 | API container | Docker |
 
-The frontend is built from `tasktracker-client` and published from `dist`. The API uses the repository Dockerfile. Netlify uses a fallback rewrite to `index.html` for client-side routes.
+The frontend is built from `tasktracker-client` and published from `dist`.
+
+The API uses the repository Dockerfile. Netlify uses a fallback rewrite to `index.html` for client-side routes.
 
 Free hosting plans have usage limits and may introduce cold starts or sleeping services.
 
@@ -177,9 +207,10 @@ Free hosting plans have usage limits and may introduce cold starts or sleeping s
 
 - Separate development and production credentials.
 - Password hashing and JWT authorization.
-- Configured CORS origins, not `AllowAnyOrigin`.
+- Configured CORS origins instead of `AllowAnyOrigin`.
 - Login rate limiting.
 - Sensitive SQL logging restricted to development and testing.
+- Production secrets configured through environment variables.
 
 ## Docker Image Optimization
 
