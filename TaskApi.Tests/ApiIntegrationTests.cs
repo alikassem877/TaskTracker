@@ -12,15 +12,22 @@ using Microsoft.Extensions.Logging;
 using TaskTracker.Services;
 using TaskTracker.Data;
 
-public class ApiIntegrationTests : IAsyncLifetime
+public class ApiIntegrationTests :
+    IClassFixture<PostgreSqlContainerFixture>,
+    IAsyncLifetime
 {
-    private readonly CustomWebApplicationFactory _factory = new();
+    private readonly CustomWebApplicationFactory _factory;
     private HttpClient _client = null!;
 
-    public async Task InitializeAsync()
+    public ApiIntegrationTests(PostgreSqlContainerFixture fixture)
     {
-        await _factory.InitializeDatabaseAsync();
+        _factory = fixture.Factory;
+    }
+
+    public Task InitializeAsync()
+    {
         _client = _factory.CreateClient();
+        return Task.CompletedTask;
     }
 
     [Fact]
@@ -188,53 +195,53 @@ public class ApiIntegrationTests : IAsyncLifetime
     }
 
 
-[Fact]
-public async Task Login_WithLegacyPasswordHash_RehashesPassword()
-{
-    const string password = "StrongPassword123!";
-    var email = $"legacy-{Guid.NewGuid()}@example.com";
-
-    var user = new User
+    [Fact]
+    public async Task Login_WithLegacyPasswordHash_RehashesPassword()
     {
-        Email = email,
-        PasswordHash = string.Empty
-    };
+        const string password = "StrongPassword123!";
+        var email = $"legacy-{Guid.NewGuid()}@example.com";
 
-    var hasher = new PasswordHasher<User>(
-        Microsoft.Extensions.Options.Options.Create(
-            new PasswordHasherOptions
-            {
-                CompatibilityMode = PasswordHasherCompatibilityMode.IdentityV2
-            }));
+        var user = new User
+        {
+            Email = email,
+            PasswordHash = string.Empty
+        };
 
-    user.PasswordHash = hasher.HashPassword(user, password);
+        var hasher = new PasswordHasher<User>(
+            Microsoft.Extensions.Options.Options.Create(
+                new PasswordHasherOptions
+                {
+                    CompatibilityMode = PasswordHasherCompatibilityMode.IdentityV2
+                }));
 
-    await using (var scope = _factory.Services.CreateAsyncScope())
-    {
-        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-        db.Users.Add(user);
-        await db.SaveChangesAsync();
+        user.PasswordHash = hasher.HashPassword(user, password);
+
+        await using (var scope = _factory.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            db.Users.Add(user);
+            await db.SaveChangesAsync();
+        }
+
+        var legacyHash = user.PasswordHash;
+
+        var response = await _client.PostAsJsonAsync(
+            "/api/auth/login",
+            new { Email = email, Password = password });
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+
+        await using (var scope = _factory.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+
+            var updatedUser = await db.Users
+                .SingleAsync(u => u.Email == email);
+
+            Assert.NotEqual(legacyHash, updatedUser.PasswordHash);
+            Assert.StartsWith("AQAAAA", updatedUser.PasswordHash);
+        }
     }
-
-    var legacyHash = user.PasswordHash;
-
-    var response = await _client.PostAsJsonAsync(
-        "/api/auth/login",
-        new { Email = email, Password = password });
-
-    Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-
-    await using (var scope = _factory.Services.CreateAsyncScope())
-    {
-        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-
-        var updatedUser = await db.Users
-            .SingleAsync(u => u.Email == email);
-
-        Assert.NotEqual(legacyHash, updatedUser.PasswordHash);
-        Assert.StartsWith("AQAAAA", updatedUser.PasswordHash);
-    }
-}
 
 
 
@@ -391,50 +398,50 @@ public async Task Login_WithLegacyPasswordHash_RehashesPassword()
             sixthResponse.StatusCode
         );
     }
-    
+
     [Fact]
-public async Task Login_RateLimit_IsIndependentPerEmail()
-{
-    const string password = "StrongPassword123!";
-    var firstEmail = $"first-{Guid.NewGuid()}@example.com";
-    var secondEmail = $"second-{Guid.NewGuid()}@example.com";
-
-    foreach (var email in new[] { firstEmail, secondEmail })
+    public async Task Login_RateLimit_IsIndependentPerEmail()
     {
-        var registerResponse = await _client.PostAsJsonAsync(
-            "/api/auth/register",
-            new { Email = email, Password = password });
+        const string password = "StrongPassword123!";
+        var firstEmail = $"first-{Guid.NewGuid()}@example.com";
+        var secondEmail = $"second-{Guid.NewGuid()}@example.com";
 
-        Assert.Equal(
-            HttpStatusCode.Created,
-            registerResponse.StatusCode);
-    }
+        foreach (var email in new[] { firstEmail, secondEmail })
+        {
+            var registerResponse = await _client.PostAsJsonAsync(
+                "/api/auth/register",
+                new { Email = email, Password = password });
 
-    for (var i = 0; i < 5; i++)
-    {
-        using var response = await _client.PostAsJsonAsync(
+            Assert.Equal(
+                HttpStatusCode.Created,
+                registerResponse.StatusCode);
+        }
+
+        for (var i = 0; i < 5; i++)
+        {
+            using var response = await _client.PostAsJsonAsync(
+                "/api/auth/login",
+                new { Email = firstEmail, Password = password });
+
+            Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        }
+
+        using var blockedResponse = await _client.PostAsJsonAsync(
             "/api/auth/login",
             new { Email = firstEmail, Password = password });
 
-        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal(
+            HttpStatusCode.TooManyRequests,
+            blockedResponse.StatusCode);
+
+        using var secondEmailResponse = await _client.PostAsJsonAsync(
+            "/api/auth/login",
+            new { Email = secondEmail, Password = password });
+
+        Assert.Equal(
+            HttpStatusCode.OK,
+            secondEmailResponse.StatusCode);
     }
-
-    using var blockedResponse = await _client.PostAsJsonAsync(
-        "/api/auth/login",
-        new { Email = firstEmail, Password = password });
-
-    Assert.Equal(
-        HttpStatusCode.TooManyRequests,
-        blockedResponse.StatusCode);
-
-    using var secondEmailResponse = await _client.PostAsJsonAsync(
-        "/api/auth/login",
-        new { Email = secondEmail, Password = password });
-
-    Assert.Equal(
-        HttpStatusCode.OK,
-        secondEmailResponse.StatusCode);
-}
 
     [Fact]
     public async Task GetTasks_WithValidToken_ReturnsOk()
@@ -746,33 +753,33 @@ public async Task Login_RateLimit_IsIndependentPerEmail()
     }
 
 
-[Fact]
-public async Task Login_WithIncorrectPassword_ReturnsUnauthorized()
-{
-    var email = $"wrong-password-{Guid.NewGuid()}@example.com";
+    [Fact]
+    public async Task Login_WithIncorrectPassword_ReturnsUnauthorized()
+    {
+        var email = $"wrong-password-{Guid.NewGuid()}@example.com";
 
-    var registerResponse = await _client.PostAsJsonAsync(
-        "/api/auth/register",
-        new
-        {
-            Email = email,
-            Password = "StrongPassword123!"
-        });
+        var registerResponse = await _client.PostAsJsonAsync(
+            "/api/auth/register",
+            new
+            {
+                Email = email,
+                Password = "StrongPassword123!"
+            });
 
-    Assert.Equal(HttpStatusCode.Created, registerResponse.StatusCode);
+        Assert.Equal(HttpStatusCode.Created, registerResponse.StatusCode);
 
-    var loginResponse = await _client.PostAsJsonAsync(
-        "/api/auth/login",
-        new
-        {
-            Email = email,
-            Password = "IncorrectPassword123!"
-        });
+        var loginResponse = await _client.PostAsJsonAsync(
+            "/api/auth/login",
+            new
+            {
+                Email = email,
+                Password = "IncorrectPassword123!"
+            });
 
-    Assert.Equal(
-        HttpStatusCode.Unauthorized,
-        loginResponse.StatusCode);
-}
+        Assert.Equal(
+            HttpStatusCode.Unauthorized,
+            loginResponse.StatusCode);
+    }
 
 
 
@@ -798,37 +805,37 @@ public async Task Login_WithIncorrectPassword_ReturnsUnauthorized()
     }
 
 
-[Theory]
-[InlineData("invalid-email")]
-[InlineData("")]
-public async Task Register_WithInvalidEmail_ReturnsBadRequest(string email)
-{
-    var response = await _client.PostAsJsonAsync(
-        "/api/auth/register",
-        new
-        {
-            Email = email,
-            Password = "StrongPassword123!"
-        });
+    [Theory]
+    [InlineData("invalid-email")]
+    [InlineData("")]
+    public async Task Register_WithInvalidEmail_ReturnsBadRequest(string email)
+    {
+        var response = await _client.PostAsJsonAsync(
+            "/api/auth/register",
+            new
+            {
+                Email = email,
+                Password = "StrongPassword123!"
+            });
 
-    Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
-}
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+    }
 
-[Theory]
-[InlineData("short")]
-[InlineData("")]
-public async Task Register_WithInvalidPassword_ReturnsBadRequest(string password)
-{
-    var response = await _client.PostAsJsonAsync(
-        "/api/auth/register",
-        new
-        {
-            Email = $"invalid-password-{Guid.NewGuid()}@example.com",
-            Password = password
-        });
+    [Theory]
+    [InlineData("short")]
+    [InlineData("")]
+    public async Task Register_WithInvalidPassword_ReturnsBadRequest(string password)
+    {
+        var response = await _client.PostAsJsonAsync(
+            "/api/auth/register",
+            new
+            {
+                Email = $"invalid-password-{Guid.NewGuid()}@example.com",
+                Password = password
+            });
 
-    Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
-}
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+    }
 
 
 
@@ -919,11 +926,10 @@ public async Task Register_WithInvalidPassword_ReturnsBadRequest(string password
         Assert.Equal(0, adminResult.GetProperty("taskCount").GetInt32());
     }
 
-
-    public async Task DisposeAsync()
+    public Task DisposeAsync()
     {
         _client.Dispose();
-        await _factory.DisposeAsync();
+        return Task.CompletedTask;
     }
 
     [Fact]
@@ -1404,58 +1410,58 @@ public async Task Register_WithInvalidPassword_ReturnsBadRequest(string password
     }
 
 
-[Fact]
-public async Task AdminSeeder_CreatesAdmin_WhenUserDoesNotExist()
-{
-    var email = $"seed-admin-{Guid.NewGuid()}@example.com";
+    [Fact]
+    public async Task AdminSeeder_CreatesAdmin_WhenUserDoesNotExist()
+    {
+        var email = $"seed-admin-{Guid.NewGuid()}@example.com";
 
-    await using var scope = _factory.Services.CreateAsyncScope();
+        await using var scope = _factory.Services.CreateAsyncScope();
 
-    var services = scope.ServiceProvider;
-    var db = services.GetRequiredService<AppDbContext>();
-    var logger = services.GetRequiredService<ILogger<AdminSeeder>>();
+        var services = scope.ServiceProvider;
+        var db = services.GetRequiredService<AppDbContext>();
+        var logger = services.GetRequiredService<ILogger<AdminSeeder>>();
 
-    var configuration = new ConfigurationBuilder()
-        .AddInMemoryCollection(new Dictionary<string, string?>
-        {
-            ["AdminSeed:Email"] = email,
-            ["AdminSeed:Password"] = "StrongPassword123!"
-        })
-        .Build();
+        var configuration = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["AdminSeed:Email"] = email,
+                ["AdminSeed:Password"] = "StrongPassword123!"
+            })
+            .Build();
 
-    var seeder = new AdminSeeder(db, configuration, logger);
+        var seeder = new AdminSeeder(db, configuration, logger);
 
-    await seeder.SeedAsync();
+        await seeder.SeedAsync();
 
-    var admin = await db.Users.SingleAsync(user => user.Email == email);
+        var admin = await db.Users.SingleAsync(user => user.Email == email);
 
-    Assert.Equal("Admin", admin.Role);
-    Assert.NotEqual(string.Empty, admin.PasswordHash);
-}
+        Assert.Equal("Admin", admin.Role);
+        Assert.NotEqual(string.Empty, admin.PasswordHash);
+    }
 
-[Fact]
-public async Task AdminSeeder_RejectsShortPassword()
-{
-    var configuration = new ConfigurationBuilder()
-        .AddInMemoryCollection(new Dictionary<string, string?>
-        {
-            ["AdminSeed:Email"] = "admin@example.com",
-            ["AdminSeed:Password"] = "short"
-        })
-        .Build();
+    [Fact]
+    public async Task AdminSeeder_RejectsShortPassword()
+    {
+        var configuration = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["AdminSeed:Email"] = "admin@example.com",
+                ["AdminSeed:Password"] = "short"
+            })
+            .Build();
 
-    await using var scope = _factory.Services.CreateAsyncScope();
+        await using var scope = _factory.Services.CreateAsyncScope();
 
-    var services = scope.ServiceProvider;
+        var services = scope.ServiceProvider;
 
-    var seeder = new AdminSeeder(
-        services.GetRequiredService<AppDbContext>(),
-        configuration,
-        services.GetRequiredService<ILogger<AdminSeeder>>());
+        var seeder = new AdminSeeder(
+            services.GetRequiredService<AppDbContext>(),
+            configuration,
+            services.GetRequiredService<ILogger<AdminSeeder>>());
 
-    await Assert.ThrowsAsync<InvalidOperationException>(
-        () => seeder.SeedAsync());
-}
+        await Assert.ThrowsAsync<InvalidOperationException>(
+            () => seeder.SeedAsync());
+    }
 
 
 
@@ -1483,44 +1489,44 @@ public async Task AdminSeeder_RejectsShortPassword()
 
     public class HealthCheckFailureTests
     {
-        
-[Fact]
-public async Task Health_WhenDatabaseIsUnavailable_Returns503ProblemDetails()
-{
-    await using var factory =
-        new UnavailableDatabaseWebApplicationFactory();
 
-    using var client = factory.CreateClient();
+        [Fact]
+        public async Task Health_WhenDatabaseIsUnavailable_Returns503ProblemDetails()
+        {
+            await using var factory =
+                new UnavailableDatabaseWebApplicationFactory();
 
-    var response = await client.GetAsync("/health");
+            using var client = factory.CreateClient();
 
-    Assert.Equal(
-        HttpStatusCode.ServiceUnavailable,
-        response.StatusCode);
+            var response = await client.GetAsync("/health");
 
-    Assert.Equal(
-        "application/problem+json",
-        response.Content.Headers.ContentType?.MediaType);
+            Assert.Equal(
+                HttpStatusCode.ServiceUnavailable,
+                response.StatusCode);
 
-    var body = await response.Content.ReadFromJsonAsync<JsonElement>();
+            Assert.Equal(
+                "application/problem+json",
+                response.Content.Headers.ContentType?.MediaType);
 
-    Assert.Equal(
-        503,
-        body.GetProperty("status").GetInt32());
+            var body = await response.Content.ReadFromJsonAsync<JsonElement>();
 
-    Assert.Equal(
-        "Service Unavailable",
-        body.GetProperty("title").GetString());
+            Assert.Equal(
+                503,
+                body.GetProperty("status").GetInt32());
 
-    Assert.Equal(
-        "The database is currently unavailable.",
-        body.GetProperty("detail").GetString());
+            Assert.Equal(
+                "Service Unavailable",
+                body.GetProperty("title").GetString());
 
-    var json = body.GetRawText();
+            Assert.Equal(
+                "The database is currently unavailable.",
+                body.GetProperty("detail").GetString());
 
-    Assert.DoesNotContain("UnavailableDb", json);
-    Assert.DoesNotContain("127.0.0.1", json);
-}
+            var json = body.GetRawText();
+
+            Assert.DoesNotContain("UnavailableDb", json);
+            Assert.DoesNotContain("127.0.0.1", json);
+        }
 
     }
 
