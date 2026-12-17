@@ -46,6 +46,41 @@ public class ExceptionHandlerTests
             response.StatusCode);
     }
 
+    [Fact]
+public async Task UnexpectedException_ReturnsGeneric500ProblemDetails()
+{
+    var builder = WebApplication.CreateBuilder();
+
+    builder.WebHost.UseTestServer();
+
+    builder.Services.AddExceptionHandler<TaskNotFoundExceptionHandler>();
+    builder.Services.AddProblemDetails();
+
+    await using var app = builder.Build();
+
+    app.UseExceptionHandler();
+
+    app.Run(context =>
+        throw new InvalidOperationException("Sensitive database details"));
+
+    await app.StartAsync();
+
+    using var client = app.GetTestClient();
+
+    var response = await client.GetAsync("/");
+    var body = await response.Content.ReadAsStringAsync();
+
+    Assert.Equal(
+        System.Net.HttpStatusCode.InternalServerError,
+        response.StatusCode);
+
+    Assert.Equal(
+        "application/problem+json",
+        response.Content.Headers.ContentType?.MediaType);
+
+    Assert.DoesNotContain("Sensitive database details", body);
+}
+
     private class FakeRepository : ITaskRepository
     {
         public Task<(IReadOnlyList<TaskItem> Items, int TotalCount)> GetAllAsync(
