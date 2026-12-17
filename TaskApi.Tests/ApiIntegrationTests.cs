@@ -4,6 +4,7 @@ using System.Net;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.AspNetCore.Identity;
+using TaskTracker.Repositories;
 using TaskTracker.Models;
 using Microsoft.Extensions.Configuration;
 using Microsoft.AspNetCore.TestHost;
@@ -12,6 +13,7 @@ using Microsoft.Extensions.Logging;
 using TaskTracker.Services;
 using TaskTracker.Data;
 
+[Collection("Database tests")]
 public class ApiIntegrationTests :
     IClassFixture<PostgreSqlContainerFixture>,
     IAsyncLifetime
@@ -1486,7 +1488,7 @@ public class ApiIntegrationTests :
         }
     }
 
-
+[Collection("Database tests")]
     public class HealthCheckFailureTests
     {
 
@@ -1529,5 +1531,47 @@ public class ApiIntegrationTests :
         }
 
     }
+
+    [Fact]
+public async Task GetTasks_WithStatusAndPriorityFilters_ReturnsMatchingTasks()
+{
+    await AuthenticateAsync($"filters-{Guid.NewGuid()}@example.com");
+
+    var tasks = new[]
+    {
+        new { Title = "Low active", Priority = 0 },
+        new { Title = "High active", Priority = 2 },
+        new { Title = "High completed", Priority = 2 }
+    };
+
+    foreach (var task in tasks)
+    {
+        var response = await _client.PostAsJsonAsync("/api/tasks", task);
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+    }
+
+    // Complete the third task.
+    var allResponse = await _client.GetAsync("/api/tasks");
+    var allTasks = await allResponse.Content.ReadFromJsonAsync<JsonElement>();
+    var completedTaskId = allTasks.GetProperty("items")[2]
+        .GetProperty("id").GetInt32();
+
+    var completeResponse = await _client.PutAsync(
+        $"/api/tasks/{completedTaskId}/complete", null);
+
+    Assert.Equal(HttpStatusCode.NoContent, completeResponse.StatusCode);
+
+    // Filter by status.
+    var activeResponse = await _client.GetAsync("/api/tasks?isDone=false");
+    var activeTasks = await activeResponse.Content.ReadFromJsonAsync<JsonElement>();
+
+    Assert.Equal(2, activeTasks.GetProperty("items").GetArrayLength());
+
+    // Filter by priority (High = 2).
+    var priorityResponse = await _client.GetAsync("/api/tasks?priority=2");
+    var priorityTasks = await priorityResponse.Content.ReadFromJsonAsync<JsonElement>();
+
+    Assert.Equal(2, priorityTasks.GetProperty("items").GetArrayLength());
+}
 
 }
