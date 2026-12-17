@@ -3,6 +3,8 @@ using System.Text.Json;
 using System.Net;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.AspNetCore.Identity;
+using TaskTracker.Models;
 using Microsoft.Extensions.Configuration;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -186,6 +188,56 @@ public class ApiIntegrationTests : IAsyncLifetime
     }
 
 
+[Fact]
+public async Task Login_WithLegacyPasswordHash_RehashesPassword()
+{
+    const string password = "StrongPassword123!";
+    var email = $"legacy-{Guid.NewGuid()}@example.com";
+
+    var user = new User
+    {
+        Email = email,
+        PasswordHash = string.Empty
+    };
+
+    var hasher = new PasswordHasher<User>(
+        Microsoft.Extensions.Options.Options.Create(
+            new PasswordHasherOptions
+            {
+                CompatibilityMode = PasswordHasherCompatibilityMode.IdentityV2
+            }));
+
+    user.PasswordHash = hasher.HashPassword(user, password);
+
+    await using (var scope = _factory.Services.CreateAsyncScope())
+    {
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        db.Users.Add(user);
+        await db.SaveChangesAsync();
+    }
+
+    var legacyHash = user.PasswordHash;
+
+    var response = await _client.PostAsJsonAsync(
+        "/api/auth/login",
+        new { Email = email, Password = password });
+
+    Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+
+    await using (var scope = _factory.Services.CreateAsyncScope())
+    {
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+
+        var updatedUser = await db.Users
+            .SingleAsync(u => u.Email == email);
+
+        Assert.NotEqual(legacyHash, updatedUser.PasswordHash);
+        Assert.StartsWith("AQAAAA", updatedUser.PasswordHash);
+    }
+}
+
+
+
     [Fact]
     public async Task GetTasks_PageSizeAboveMaximum_IsCappedAt50()
     {
@@ -339,63 +391,50 @@ public class ApiIntegrationTests : IAsyncLifetime
             sixthResponse.StatusCode
         );
     }
-
-
+    
     [Fact]
-    public async Task Login_RateLimit_IsIndependentPerForwardedClientIp()
-    {
-        // Arrange
-        var email = $"ratelimit-ip-{Guid.NewGuid()}@example.com";
-        const string password = "StrongPassword123!";
+public async Task Login_RateLimit_IsIndependentPerEmail()
+{
+    const string password = "StrongPassword123!";
+    var firstEmail = $"first-{Guid.NewGuid()}@example.com";
+    var secondEmail = $"second-{Guid.NewGuid()}@example.com";
 
+    foreach (var email in new[] { firstEmail, secondEmail })
+    {
         var registerResponse = await _client.PostAsJsonAsync(
             "/api/auth/register",
             new { Email = email, Password = password });
 
-        Assert.Equal(HttpStatusCode.Created, registerResponse.StatusCode);
-
-        async Task<HttpResponseMessage> LoginFromIpAsync(string ip)
-        {
-            using var request = new HttpRequestMessage(
-                HttpMethod.Post,
-                "/api/auth/login")
-            {
-                Content = JsonContent.Create(new
-                {
-                    Email = email,
-                    Password = password
-                })
-            };
-
-            request.Headers.TryAddWithoutValidation("X-Forwarded-For", ip);
-
-            return await _client.SendAsync(request);
-        }
-
-        // Act: exhaust the first client's limit.
-        for (var i = 0; i < 5; i++)
-        {
-            using var response = await LoginFromIpAsync("203.0.113.10");
-            Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        }
-
-        using var blockedResponse =
-            await LoginFromIpAsync("203.0.113.10");
-
-        // A sixth attempt from the first IP must be blocked.
         Assert.Equal(
-            HttpStatusCode.TooManyRequests,
-            blockedResponse.StatusCode);
-
-        // A different IP must have its own rate-limit allowance.
-        using var secondClientResponse =
-            await LoginFromIpAsync("203.0.113.20");
-
-        Assert.Equal(
-            HttpStatusCode.OK,
-            secondClientResponse.StatusCode);
+            HttpStatusCode.Created,
+            registerResponse.StatusCode);
     }
 
+    for (var i = 0; i < 5; i++)
+    {
+        using var response = await _client.PostAsJsonAsync(
+            "/api/auth/login",
+            new { Email = firstEmail, Password = password });
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+    }
+
+    using var blockedResponse = await _client.PostAsJsonAsync(
+        "/api/auth/login",
+        new { Email = firstEmail, Password = password });
+
+    Assert.Equal(
+        HttpStatusCode.TooManyRequests,
+        blockedResponse.StatusCode);
+
+    using var secondEmailResponse = await _client.PostAsJsonAsync(
+        "/api/auth/login",
+        new { Email = secondEmail, Password = password });
+
+    Assert.Equal(
+        HttpStatusCode.OK,
+        secondEmailResponse.StatusCode);
+}
 
     [Fact]
     public async Task GetTasks_WithValidToken_ReturnsOk()
@@ -707,6 +746,36 @@ public class ApiIntegrationTests : IAsyncLifetime
     }
 
 
+[Fact]
+public async Task Login_WithIncorrectPassword_ReturnsUnauthorized()
+{
+    var email = $"wrong-password-{Guid.NewGuid()}@example.com";
+
+    var registerResponse = await _client.PostAsJsonAsync(
+        "/api/auth/register",
+        new
+        {
+            Email = email,
+            Password = "StrongPassword123!"
+        });
+
+    Assert.Equal(HttpStatusCode.Created, registerResponse.StatusCode);
+
+    var loginResponse = await _client.PostAsJsonAsync(
+        "/api/auth/login",
+        new
+        {
+            Email = email,
+            Password = "IncorrectPassword123!"
+        });
+
+    Assert.Equal(
+        HttpStatusCode.Unauthorized,
+        loginResponse.StatusCode);
+}
+
+
+
     [Fact]
     public async Task Register_WithDuplicateEmail_ReturnsConflict()
     {
@@ -727,6 +796,40 @@ public class ApiIntegrationTests : IAsyncLifetime
         Assert.Equal(HttpStatusCode.Created, firstResponse.StatusCode);
         Assert.Equal(HttpStatusCode.Conflict, secondResponse.StatusCode);
     }
+
+
+[Theory]
+[InlineData("invalid-email")]
+[InlineData("")]
+public async Task Register_WithInvalidEmail_ReturnsBadRequest(string email)
+{
+    var response = await _client.PostAsJsonAsync(
+        "/api/auth/register",
+        new
+        {
+            Email = email,
+            Password = "StrongPassword123!"
+        });
+
+    Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+}
+
+[Theory]
+[InlineData("short")]
+[InlineData("")]
+public async Task Register_WithInvalidPassword_ReturnsBadRequest(string password)
+{
+    var response = await _client.PostAsJsonAsync(
+        "/api/auth/register",
+        new
+        {
+            Email = $"invalid-password-{Guid.NewGuid()}@example.com",
+            Password = password
+        });
+
+    Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+}
+
 
 
     [Fact]
@@ -1299,6 +1402,61 @@ public class ApiIntegrationTests : IAsyncLifetime
             1,
             await db.Users.CountAsync(user => user.Email == email));
     }
+
+
+[Fact]
+public async Task AdminSeeder_CreatesAdmin_WhenUserDoesNotExist()
+{
+    var email = $"seed-admin-{Guid.NewGuid()}@example.com";
+
+    await using var scope = _factory.Services.CreateAsyncScope();
+
+    var services = scope.ServiceProvider;
+    var db = services.GetRequiredService<AppDbContext>();
+    var logger = services.GetRequiredService<ILogger<AdminSeeder>>();
+
+    var configuration = new ConfigurationBuilder()
+        .AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            ["AdminSeed:Email"] = email,
+            ["AdminSeed:Password"] = "StrongPassword123!"
+        })
+        .Build();
+
+    var seeder = new AdminSeeder(db, configuration, logger);
+
+    await seeder.SeedAsync();
+
+    var admin = await db.Users.SingleAsync(user => user.Email == email);
+
+    Assert.Equal("Admin", admin.Role);
+    Assert.NotEqual(string.Empty, admin.PasswordHash);
+}
+
+[Fact]
+public async Task AdminSeeder_RejectsShortPassword()
+{
+    var configuration = new ConfigurationBuilder()
+        .AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            ["AdminSeed:Email"] = "admin@example.com",
+            ["AdminSeed:Password"] = "short"
+        })
+        .Build();
+
+    await using var scope = _factory.Services.CreateAsyncScope();
+
+    var services = scope.ServiceProvider;
+
+    var seeder = new AdminSeeder(
+        services.GetRequiredService<AppDbContext>(),
+        configuration,
+        services.GetRequiredService<ILogger<AdminSeeder>>());
+
+    await Assert.ThrowsAsync<InvalidOperationException>(
+        () => seeder.SeedAsync());
+}
+
 
 
     public sealed class UnavailableDatabaseWebApplicationFactory

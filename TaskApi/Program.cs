@@ -1,4 +1,5 @@
 using Npgsql;
+using TaskApi.Services;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using System.Threading.RateLimiting;
 using Microsoft.AspNetCore.RateLimiting;
@@ -16,6 +17,8 @@ using Microsoft.AspNetCore.HttpOverrides;
 using TaskTracker.Services;
 
 var builder = WebApplication.CreateBuilder(args);
+
+builder.Services.AddSingleton<LoginEmailRateLimiter>();
 
 builder.Services.Configure<ForwardedHeadersOptions>(options =>
 {
@@ -42,23 +45,7 @@ builder.Services.Configure<ForwardedHeadersOptions>(options =>
     }
 });
 
-builder.Services.AddRateLimiter(options =>
-{
-    options.AddPolicy("login", httpContext =>
-        RateLimitPartition.GetFixedWindowLimiter(
-            partitionKey: httpContext.Connection.RemoteIpAddress?.ToString()
-                ?? "unknown",
-            factory: _ => new FixedWindowRateLimiterOptions
-            {
-                PermitLimit = 5,
-                Window = TimeSpan.FromMinutes(1),
-                QueueLimit = 0,
-                AutoReplenishment = true
-            }));
 
-    options.RejectionStatusCode =
-        StatusCodes.Status429TooManyRequests;
-});
 
 // OpenAPI and validation
 builder.Services.AddOpenApi();
@@ -201,7 +188,6 @@ if (app.Environment.IsDevelopment())
 
 app.UseForwardedHeaders();
 app.UseCors("Frontend");
-app.UseRateLimiter();
 app.UseAuthentication();
 app.UseAuthorization();
 
@@ -323,8 +309,15 @@ app.MapPost("/api/auth/register", async (
 // POST: Login (public)
 app.MapPost("/api/auth/login", async (
     LoginRequest request,
-    AuthService authService) =>
+    AuthService authService,
+    LoginEmailRateLimiter rateLimiter) =>
 {
+    if (!await rateLimiter.TryAcquireAsync(request.Email))
+    {
+        return Results.StatusCode(
+            StatusCodes.Status429TooManyRequests);
+    }
+
     var user = await authService.LoginAsync(
         request.Email,
         request.Password);
@@ -340,7 +333,7 @@ app.MapPost("/api/auth/login", async (
         user.Email,
         token = authService.GenerateToken(user)
     });
-}).RequireRateLimiting("login");
+});
 
 
 // PUT: Complete a task belonging to the authenticated user
