@@ -1,3 +1,4 @@
+
 name: CI
 
 on:
@@ -17,26 +18,11 @@ concurrency:
 
 jobs:
   # ------------------------------
-  # Backend: ASP.NET Core + PostgreSQL
+  # Backend: ASP.NET Core + Testcontainers
   # ------------------------------
   backend:
     name: Backend (.NET 11)
     runs-on: ubuntu-latest
-
-    services:
-      postgres:
-        image: postgres:17-alpine
-        env:
-          POSTGRES_DB: TaskTrackerTestDb
-          POSTGRES_USER: postgres
-          POSTGRES_PASSWORD: postgres
-        ports:
-          - 5432:5432
-        options: >-
-          --health-cmd "pg_isready -U postgres -d TaskTrackerTestDb"
-          --health-interval 10s
-          --health-timeout 5s
-          --health-retries 5
 
     steps:
       - name: Checkout repository
@@ -54,16 +40,12 @@ jobs:
 
       - name: Restore dependencies
         run: dotnet restore TaskManagement.slnx --locked-mode
-        env:
-          ConnectionStrings__DefaultConnection: Host=localhost;Port=5432;Database=TaskTrackerTestDb;Username=postgres;Password=postgres
 
       - name: Build solution
         run: dotnet build TaskManagement.slnx --no-restore -warnaserror
 
       - name: Run tests
         run: dotnet test TaskManagement.slnx --no-build
-        env:
-          ConnectionStrings__DefaultConnection: Host=localhost;Port=5432;Database=TaskTrackerTestDb;Username=postgres;Password=postgres
 
   # ------------------------------
   # Frontend: React + TypeScript
