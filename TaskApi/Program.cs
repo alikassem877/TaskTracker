@@ -8,6 +8,7 @@ using Microsoft.IdentityModel.Tokens;
 using Microsoft.Extensions.Logging;
 using TaskTracker.Models;
 using System.Security.Claims;
+using Microsoft.Data.SqlClient;
 using TaskApi.DTOs;
 using TaskApi.ExceptionHandlers;
 using TaskTracker.Data;
@@ -69,21 +70,42 @@ var connectionString =
     ?? throw new InvalidOperationException(
         "Connection string 'DefaultConnection' is not configured.");
 
+var databaseProvider =
+    builder.Configuration["DatabaseProvider"] ?? "PostgreSQL";
+
 builder.Services.AddDbContext<AppDbContext>(options =>
 {
-    options.UseNpgsql(
-    connectionString,
-    npgsqlOptions => npgsqlOptions.EnableRetryOnFailure()
-);
+    switch (databaseProvider.ToLowerInvariant())
+    {
+        case "postgresql":
+            options.UseNpgsql(
+                connectionString,
+                npgsqlOptions => npgsqlOptions.EnableRetryOnFailure());
+            break;
 
-    if (
-        builder.Environment.IsDevelopment() ||
-        builder.Environment.IsEnvironment("Testing")
-    )
+        case "sqlserver":
+    options.UseSqlServer(
+        connectionString,
+        sqlOptions =>
+        {
+            sqlOptions.EnableRetryOnFailure();
+            sqlOptions.MigrationsAssembly(
+                "TaskTracker.SqlServerMigrations");
+        });
+    break;
+
+        default:
+            throw new InvalidOperationException(
+                $"Unsupported database provider: {databaseProvider}");
+    }
+
+    if (builder.Environment.IsDevelopment() ||
+        builder.Environment.IsEnvironment("Testing"))
     {
         options.LogTo(Console.WriteLine, LogLevel.Information);
     }
 });
+
 
 // JWT configuration
 var jwtKey = builder.Configuration["Jwt:Key"]
@@ -652,9 +674,36 @@ app.MapPut("/api/admin/users/{id:int}/role", async (
             await db.Database.BeginTransactionAsync(cancellationToken);
 
         // Serialize role changes across concurrent requests.
-        await db.Database.ExecuteSqlRawAsync(
-            "SELECT pg_advisory_xact_lock(74201931)",
-            cancellationToken);
+        if (db.Database.IsSqlServer())
+        {
+            var lockResult = new SqlParameter(
+                "@result",
+                System.Data.SqlDbType.Int)
+            {
+                Direction = System.Data.ParameterDirection.Output
+            };
+
+            await db.Database.ExecuteSqlRawAsync(
+                """
+        EXEC @result = sp_getapplock
+            @Resource = 'TaskTracker_AdminRoleChanges',
+            @LockMode = 'Exclusive',
+            @LockOwner = 'Transaction',
+            @LockTimeout = 10000;
+        """,
+                [lockResult],
+                cancellationToken);
+
+            if ((int)lockResult.Value < 0)
+                throw new InvalidOperationException(
+                    "Could not acquire administrator role lock.");
+        }
+        else
+        {
+            await db.Database.ExecuteSqlRawAsync(
+                "SELECT pg_advisory_xact_lock(74201931)",
+                cancellationToken);
+        }
 
         var adminCount = await db.Users
             .CountAsync(user => user.Role == "Admin", cancellationToken);
