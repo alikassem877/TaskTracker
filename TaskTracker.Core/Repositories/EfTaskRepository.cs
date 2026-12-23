@@ -32,15 +32,20 @@ public class EfTaskRepository(AppDbContext context) : ITaskRepository
             query = query.Where(task => task.ProjectId == projectId.Value);
 
         if (!string.IsNullOrWhiteSpace(search))
-        {
-            var escapedSearch = search
-                .Replace("\\", "\\\\")
-                .Replace("%", "\\%")
-                .Replace("_", "\\_");
+{
+    var escapedSearch = search
+        .Replace("\\", "\\\\")
+        .Replace("%", "\\%")
+        .Replace("_", "\\_");
 
-            query = query.Where(task =>
-                EF.Functions.ILike(task.Title, $"%{escapedSearch}%", "\\"));
-        }
+    var pattern = $"%{escapedSearch}%";
+
+    query = context.Database.IsNpgsql()
+        ? query.Where(task =>
+            EF.Functions.ILike(task.Title, pattern, "\\"))
+        : query.Where(task =>
+            EF.Functions.Like(task.Title, pattern, "\\"));
+}
 
         var totalCount = await query.CountAsync(cancellationToken);
 

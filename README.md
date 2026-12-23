@@ -232,3 +232,10 @@ The multi-stage image is approximately **78.1% smaller**. The final image contai
 - Centralized production monitoring.
 - Improved database migration automation.
 - Additional collaboration features.
+## Database Providers
+
+- PostgreSQL is the default provider.
+- SQL Server is supported through Entity Framework Core.
+- Configure the provider using the `DatabaseProvider` setting (`PostgreSql` or `SqlServer`).
+- PostgreSQL migrations are maintained in `TaskTracker.Core`.
+- SQL Server migrations are maintained separately in `TaskTracker.SqlServerMigrations`.

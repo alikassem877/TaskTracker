@@ -1,9 +1,9 @@
-
 FROM mcr.microsoft.com/dotnet/sdk:11.0.101 AS build
 WORKDIR /src
 
 COPY ["TaskApi/TaskApi.csproj", "TaskApi/"]
 COPY ["TaskTracker.Core/TaskTracker.Core.csproj", "TaskTracker.Core/"]
+COPY ["TaskTracker.SqlServerMigrations/TaskTracker.SqlServerMigrations.csproj", "TaskTracker.SqlServerMigrations/"]
 
 RUN dotnet restore "TaskApi/TaskApi.csproj"
 

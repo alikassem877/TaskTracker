@@ -4,3 +4,5 @@ obj/
 .env
 .env.*
 !.env.example
+
+.env.sqlserver

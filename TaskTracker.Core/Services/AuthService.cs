@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.IdentityModel.Tokens;
+using Microsoft.Data.SqlClient;
 using Npgsql;
 using System.IdentityModel.Tokens.Jwt;
 using System.Security.Claims;
@@ -33,9 +34,9 @@ public class AuthService(
         "Dummy-Password-For-Timing"));
 
     public async Task<User> RegisterAsync(
-        string email,
-        string password,
-        CancellationToken cancellationToken = default)
+string email,
+string password,
+CancellationToken cancellationToken = default)
     {
         if (string.IsNullOrWhiteSpace(email) ||
             !email.Contains('@'))
@@ -76,9 +77,16 @@ public class AuthService(
             await context.SaveChangesAsync(cancellationToken);
         }
         catch (DbUpdateException ex)
-            when (ex.InnerException is PostgresException postgresException &&
-                  postgresException.SqlState == PostgresErrorCodes.UniqueViolation &&
-                  postgresException.ConstraintName == "IX_Users_Email")
+            when (
+                ex.InnerException is PostgresException postgres &&
+                postgres.SqlState == PostgresErrorCodes.UniqueViolation &&
+                postgres.ConstraintName == "IX_Users_Email"
+                ||
+                ex.InnerException is SqlException sql &&
+                sql.Number is 2601 or 2627 &&
+                sql.Message.Contains(
+                    "IX_Users_Email",
+                    StringComparison.OrdinalIgnoreCase))
         {
             throw new InvalidOperationException(
                 "Email is already registered.", ex);
@@ -86,7 +94,6 @@ public class AuthService(
 
         return user;
     }
-
     public string GenerateToken(User user)
     {
         var key = configuration["Jwt:Key"]

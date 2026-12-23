@@ -51,10 +51,14 @@ public class AppDbContext(DbContextOptions<AppDbContext> options)
                 .HasMaxLength(20)
                 .HasDefaultValue("User");
 
-            entity.HasMany(user => user.Tasks)
-                .WithOne()
-                .HasForeignKey(task => task.UserId)
-                .IsRequired();
+           entity.HasMany(user => user.Tasks)
+    .WithOne()
+    .HasForeignKey(task => task.UserId)
+    .IsRequired()
+    .OnDelete(
+        Database.IsSqlServer()
+            ? DeleteBehavior.NoAction
+            : DeleteBehavior.Cascade);
         });
 
         modelBuilder.Entity<Project>(entity =>
