@@ -1,4 +1,4 @@
-
+import "./AuthForm.css";
 import { useState } from "react";
 import type { FormEvent } from "react";
 import { Link, useLocation, useNavigate } from "react-router";
@@ -53,10 +53,10 @@ export default function AuthForm() {
   }
 
   return (
-    <section>
+    <section className="auth-container">
       <h1>{isRegistering ? "Create Account" : "Login"}</h1>
 
-      <form onSubmit={handleSubmit}>
+      <form className="auth-form" onSubmit={handleSubmit}>
         <label htmlFor="email">Email</label>
         <input
           id="email"
@@ -77,7 +77,7 @@ export default function AuthForm() {
 
         {error && <p role="alert">{error}</p>}
 
-        <button type="submit" disabled={loading}>
+        <button className="auth-submit-button" type="submit" disabled={loading}>
           {loading ? "Please wait..." : isRegistering ? "Register" : "Login"}
         </button>
       </form>

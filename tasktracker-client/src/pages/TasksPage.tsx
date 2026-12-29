@@ -1,6 +1,19 @@
 
 import { useCallback, useEffect, useState } from "react";
-import { useSearchParams } from "react-router";
+import { NavLink, useSearchParams } from "react-router";
+import {
+  LayoutDashboard,
+  ListTodo,
+  CheckCircle2,
+  FolderKanban,
+  Search,
+  Plus,
+  LogOut,
+  ChevronLeft,
+  ChevronRight,
+  Sparkles,
+  Circle,
+} from "lucide-react";
 
 import TaskForm from "../components/TaskForm";
 import TaskList from "../components/TaskList";
@@ -12,6 +25,8 @@ import { useProjects } from "../hooks/useProjects";
 
 import type { TaskFilter } from "../hooks/useTasks";
 
+import "./TasksPage.css";
+
 const FILTERS: TaskFilter[] = ["All", "Active", "Done"];
 const PAGE_SIZE = 10;
 
@@ -19,7 +34,6 @@ export default function TasksPage() {
   const { logout } = useAuth();
   const [searchParams, setSearchParams] = useSearchParams();
 
-  // Read filters and pagination from the URL.
   const rawFilter = searchParams.get("filter");
 
   const filter: TaskFilter = FILTERS.includes(rawFilter as TaskFilter)
@@ -37,7 +51,6 @@ export default function TasksPage() {
 
   const search = searchParams.get("search") ?? "";
 
-  // Update the search query in the URL.
   const updateSearchUrl = useCallback(
     (searchValue: string) => {
       const params = new URLSearchParams(searchParams);
@@ -58,7 +71,6 @@ export default function TasksPage() {
     [searchParams, setSearchParams],
   );
 
-  // Update filters, pagination, and project selection in the URL.
   const updateUrl = useCallback(
     (
       newFilter: TaskFilter,
@@ -90,7 +102,6 @@ export default function TasksPage() {
     [projectId, searchParams, setSearchParams],
   );
 
-  // Fetch tasks using the current URL filters.
   const {
     data,
     isLoading,
@@ -108,7 +119,6 @@ export default function TasksPage() {
 
   const { addTask, deleteTask, toggleTask } = useTaskMutations();
 
-  // Derived task data.
   const tasks = data?.items ?? [];
   const totalCount = data?.totalCount ?? 0;
   const totalPages = Math.ceil(totalCount / PAGE_SIZE);
@@ -118,7 +128,6 @@ export default function TasksPage() {
 
   const error = queryError ?? mutationError;
 
-  // Correct the current page if it exceeds the available pages.
   useEffect(() => {
     if (totalPages > 0 && page > totalPages) {
       updateUrl(filter, totalPages);
@@ -127,137 +136,315 @@ export default function TasksPage() {
     }
   }, [page, totalPages, filter, updateUrl]);
 
+  const pageTitle =
+    filter === "Done"
+      ? "Completed tasks"
+      : filter === "Active"
+        ? "Active tasks"
+        : "All tasks";
+
   return (
-    <div>
-      <h1>Task Tracker</h1>
-
-      <button onClick={logout}>Logout</button>
-
-      <TaskForm
-        projects={projects}
-        onAddTask={(title, priority, selectedProjectId) => {
-          addTask.mutate({
-            title,
-            priority,
-            projectId: selectedProjectId,
-          });
-        }}
-      />
-
-      <TaskSearch
-        key={search}
-        initialSearch={search}
-        onSearchChange={updateSearchUrl}
-      />
-
-      <div>
-        <label htmlFor="project-filter">Filter by project</label>
-
-        <select
-          id="project-filter"
-          value={projectId ?? ""}
-          onChange={(e) => {
-            const value = e.target.value;
-
-            updateUrl(
-              filter,
-              1,
-              value ? Number(value) : undefined,
-            );
-          }}
-        >
-          <option value="">All projects</option>
-
-          {projects.map((project) => (
-            <option key={project.id} value={project.id}>
-              {project.name}
-            </option>
-          ))}
-        </select>
-      </div>
-
-      <div>
-        {FILTERS.map((option) => (
-          <button
-            key={option}
-            onClick={() => updateUrl(option, 1)}
-            aria-pressed={filter === option}
-            style={{
-              fontWeight: filter === option ? "bold" : "normal",
-              backgroundColor: filter === option ? "#dbeafe" : "white",
-            }}
-          >
-            {option}
-          </button>
-        ))}
-      </div>
-
-      <p>
-        {filter === "Done"
-          ? `${totalCount} completed tasks`
-          : filter === "Active"
-            ? `${totalCount} active tasks`
-            : `${totalCount} total tasks`}
-      </p>
-
-      {isLoading && <TaskLoadingStatus />}
-
-      {isFetching && !isLoading && <p>Updating tasks...</p>}
-
-      {error && <p role="alert">{error.message}</p>}
-
-      {!isLoading && !error && tasks.length === 0 && (
-        <p>
-          {filter === "All"
-            ? "No tasks yet. Add your first task!"
-            : "No tasks match this filter."}
-        </p>
-      )}
-
-      {tasks.length > 0 && (
-        <TaskList
-          tasks={tasks}
-          onToggle={(id) => {
-            const task = tasks.find((item) => item.id === id);
-
-            if (task) {
-              toggleTask.mutate({
-                id,
-                isDone: task.isDone,
-              });
-            }
-          }}
-          onDelete={(id) => deleteTask.mutate(id)}
-        />
-      )}
-
-      {totalPages > 0 && (
-        <div>
-          <button
-            onClick={() => updateUrl(filter, page - 1)}
-            disabled={page <= 1}
-          >
-            Previous
-          </button>
-
-          <span>
-            {" "}
-            Page {page} of {totalPages}{" "}
+    <div className="dashboard-shell">
+      <aside className="sidebar">
+        <NavLink to="/" className="brand">
+          <span className="brand-icon">
+            <CheckCircle2 size={23} />
           </span>
+          <span>TaskFlow</span>
+        </NavLink>
+
+        <div className="sidebar-section">
+          <p className="sidebar-label">WORKSPACE</p>
+
+          <NavLink to="/" end className="sidebar-link active">
+            <LayoutDashboard size={18} />
+            <span>Overview</span>
+          </NavLink>
 
           <button
-            onClick={() => updateUrl(filter, page + 1)}
-            disabled={page >= totalPages}
+            className={`sidebar-link ${filter === "All" ? "selected" : ""}`}
+            onClick={() => updateUrl("All", 1)}
           >
-            Next
+            <ListTodo size={18} />
+            <span>All tasks</span>
+            <span className="sidebar-count">{totalCount}</span>
+          </button>
+
+          <button
+            className={`sidebar-link ${filter === "Active" ? "selected" : ""}`}
+            onClick={() => updateUrl("Active", 1)}
+          >
+            <Circle size={18} />
+            <span>In progress</span>
+          </button>
+
+          <button
+            className={`sidebar-link ${filter === "Done" ? "selected" : ""}`}
+            onClick={() => updateUrl("Done", 1)}
+          >
+            <CheckCircle2 size={18} />
+            <span>Completed</span>
           </button>
         </div>
-      )}
+
+        <div className="sidebar-section">
+          <p className="sidebar-label">MANAGE</p>
+
+          <div className="sidebar-link">
+            <FolderKanban size={18} />
+            <span>Projects</span>
+            <span className="sidebar-count">{projects.length}</span>
+          </div>
+        </div>
+
+        <div className="sidebar-bottom">
+          <div className="sidebar-user">
+            <div className="user-avatar">T</div>
+            <div className="user-info">
+              <strong>My workspace</strong>
+              <span>Personal account</span>
+            </div>
+          </div>
+
+          <button className="logout-button" onClick={logout}>
+            <LogOut size={17} />
+            <span>Sign out</span>
+          </button>
+        </div>
+      </aside>
+
+      <main className="dashboard-main">
+        <header className="topbar">
+          <div className="breadcrumb">
+            Workspace <span>/</span> Overview
+          </div>
+
+          <div className="topbar-right">
+            <span className="status-indicator">
+              <span />
+              Workspace active
+            </span>
+          </div>
+        </header>
+
+        <div className="dashboard-content">
+          <section className="welcome-section">
+            <div>
+              <div className="eyebrow">
+                <Sparkles size={15} />
+                YOUR PRODUCTIVITY SPACE
+              </div>
+
+              <h1>Good to see you.</h1>
+              <p>Stay focused, organize your work, and get things done.</p>
+            </div>
+
+            <div className="welcome-decoration">
+              <Sparkles size={30} />
+            </div>
+          </section>
+
+          <section className="stats-grid">
+            <article className="stat-card">
+              <div className="stat-top">
+                <span>Total tasks</span>
+                <div className="stat-icon purple">
+                  <ListTodo size={19} />
+                </div>
+              </div>
+              <strong>{totalCount}</strong>
+              <span className="stat-caption">Tasks in this view</span>
+            </article>
+
+            <article className="stat-card">
+              <div className="stat-top">
+                <span>Projects</span>
+                <div className="stat-icon blue">
+                  <FolderKanban size={19} />
+                </div>
+              </div>
+              <strong>{projects.length}</strong>
+              <span className="stat-caption">Available projects</span>
+            </article>
+
+            <article className="stat-card">
+              <div className="stat-top">
+                <span>Current page</span>
+                <div className="stat-icon green">
+                  <CheckCircle2 size={19} />
+                </div>
+              </div>
+              <strong>{page} <small>/ {Math.max(totalPages, 1)}</small></strong>
+              <span className="stat-caption">Task page navigation</span>
+            </article>
+          </section>
+
+          <section className="task-workspace">
+            <div className="workspace-heading">
+              <div>
+                <h2>Task workspace</h2>
+                <p>Manage your tasks and keep your priorities clear.</p>
+              </div>
+
+              {isFetching && !isLoading && (
+                <span className="updating-indicator">Updating...</span>
+              )}
+            </div>
+
+            <div className="task-create-panel">
+              <div className="panel-heading">
+                <div className="panel-icon">
+                  <Plus size={19} />
+                </div>
+                <div>
+                  <h3>Create a task</h3>
+                  <p>Add something important to your list.</p>
+                </div>
+              </div>
+
+              <TaskForm
+                projects={projects}
+                onAddTask={(title, priority, selectedProjectId) => {
+                  addTask.mutate({
+                    title,
+                    priority,
+                    projectId: selectedProjectId,
+                  });
+                }}
+              />
+            </div>
+
+            <div className="task-list-panel">
+              <div className="task-list-heading">
+                <div>
+                  <h2>{pageTitle}</h2>
+                  <p>{totalCount} tasks found</p>
+                </div>
+
+                <div className="task-toolbar">
+                  <div className="search-box">
+                    <Search size={17} />
+                    <TaskSearch
+                      key={search}
+                      initialSearch={search}
+                      onSearchChange={updateSearchUrl}
+                    />
+                  </div>
+
+                  <select
+                    aria-label="Filter by project"
+                    className="project-select"
+                    value={projectId ?? ""}
+                    onChange={(e) => {
+                      const value = e.target.value;
+                      updateUrl(
+                        filter,
+                        1,
+                        value ? Number(value) : undefined,
+                      );
+                    }}
+                  >
+                    <option value="">All projects</option>
+                    {projects.map((project) => (
+                      <option key={project.id} value={project.id}>
+                        {project.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+
+              <div className="filter-tabs" aria-label="Task filters">
+                {FILTERS.map((option) => (
+                  <button
+                    key={option}
+                    className={filter === option ? "filter-tab active" : "filter-tab"}
+                    onClick={() => updateUrl(option, 1)}
+                    aria-pressed={filter === option}
+                  >
+                    {option}
+                  </button>
+                ))}
+              </div>
+
+              {isLoading && <TaskLoadingStatus />}
+
+              {error && (
+                <p className="error-message" role="alert">
+                  {error.message}
+                </p>
+              )}
+
+              {!isLoading && !error && tasks.length === 0 && (
+                <div className="empty-state">
+                  <div className="empty-icon">
+                    <ListTodo size={28} />
+                  </div>
+                  <h3>
+                    {filter === "All"
+                      ? "Your workspace is clear"
+                      : "No matching tasks"}
+                  </h3>
+                  <p>
+                    {filter === "All"
+                      ? "Create your first task above and start making progress."
+                      : "Try changing your filters or search terms."}
+                  </p>
+                </div>
+              )}
+
+              {tasks.length > 0 && (
+                <div className="task-list-content">
+                  <TaskList
+                    tasks={tasks}
+                    onToggle={(id) => {
+                      const task = tasks.find((item) => item.id === id);
+
+                      if (task) {
+                        toggleTask.mutate({
+                          id,
+                          isDone: task.isDone,
+                        });
+                      }
+                    }}
+                    onDelete={(id) => deleteTask.mutate(id)}
+                  />
+                </div>
+              )}
+
+              {totalPages > 0 && (
+                <div className="pagination">
+                  <span>
+                    Page <strong>{page}</strong> of {totalPages}
+                  </span>
+
+                  <div className="pagination-actions">
+                    <button
+                      onClick={() => updateUrl(filter, page - 1)}
+                      disabled={page <= 1}
+                      aria-label="Previous page"
+                    >
+                      <ChevronLeft size={18} />
+                    </button>
+
+                    <button
+                      onClick={() => updateUrl(filter, page + 1)}
+                      disabled={page >= totalPages}
+                      aria-label="Next page"
+                    >
+                      <ChevronRight size={18} />
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
+          </section>
+        </div>
+      </main>
     </div>
   );
 }
 
-// Search input with a 300ms debounce.
 interface TaskSearchProps {
   initialSearch: string;
   onSearchChange: (search: string) => void;
@@ -278,21 +465,17 @@ function TaskSearch({
   }, [searchInput, onSearchChange]);
 
   return (
-    <div>
-      <label htmlFor="task-search">Search tasks</label>
-
-      <input
-        id="task-search"
-        type="search"
-        value={searchInput}
-        onChange={(e) => setSearchInput(e.target.value)}
-        placeholder="Search by title..."
-      />
-    </div>
+    <input
+      id="task-search"
+      type="search"
+      aria-label="Search tasks"
+      value={searchInput}
+      onChange={(e) => setSearchInput(e.target.value)}
+      placeholder="Search tasks..."
+    />
   );
 }
 
-// Show a cold-start message if loading takes longer than 5 seconds.
 function TaskLoadingStatus() {
   const [showColdStartMessage, setShowColdStartMessage] = useState(false);
 
@@ -305,7 +488,7 @@ function TaskLoadingStatus() {
   }, []);
 
   return (
-    <p role="status">
+    <p className="loading-message" role="status">
       {showColdStartMessage
         ? "Waking up the server. This can take up to a minute..."
         : "Loading tasks..."}

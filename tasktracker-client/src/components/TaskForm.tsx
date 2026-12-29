@@ -1,5 +1,7 @@
+
 import { useState } from "react";
 import type { ChangeEvent, FormEvent } from "react";
+import { Plus } from "lucide-react";
 
 import type { Priority, Project } from "../types";
 
@@ -48,9 +50,9 @@ export default function TaskForm({ projects = [], onAddTask }: TaskFormProps) {
   };
 
   return (
-    <form onSubmit={handleSubmit} noValidate>
-      <div>
-        <label htmlFor="task-title">Task Title</label>
+    <form className="task-form" onSubmit={handleSubmit} noValidate>
+      <div className="task-form-field task-title-field">
+        <label htmlFor="task-title">Task title</label>
 
         <input
           id="task-title"
@@ -60,20 +62,20 @@ export default function TaskForm({ projects = [], onAddTask }: TaskFormProps) {
             setTitle(e.target.value);
             setError("");
           }}
-          placeholder="Enter task title"
+          placeholder="What needs to get done?"
           maxLength={100}
           aria-invalid={Boolean(error)}
           aria-describedby={error ? "task-title-error" : undefined}
         />
 
         {error && (
-          <p id="task-title-error" role="alert">
+          <p className="form-error" id="task-title-error" role="alert">
             {error}
           </p>
         )}
       </div>
 
-      <div>
+      <div className="task-form-field">
         <label htmlFor="task-priority">Priority</label>
 
         <select
@@ -93,7 +95,7 @@ export default function TaskForm({ projects = [], onAddTask }: TaskFormProps) {
         </select>
       </div>
 
-      <div>
+      <div className="task-form-field">
         <label htmlFor="task-project">Project</label>
 
         <select
@@ -111,7 +113,10 @@ export default function TaskForm({ projects = [], onAddTask }: TaskFormProps) {
         </select>
       </div>
 
-      <button type="submit">Add Task</button>
+      <button className="add-task-button" type="submit">
+        <Plus size={17} />
+        Add Task
+      </button>
     </form>
   );
 }
