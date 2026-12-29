@@ -10,7 +10,7 @@ A full-stack task management application built with ASP.NET Core, React, TypeScr
 - **Backend API:** https://tasktracker-api-botc.onrender.com
 - **Health Check:** https://tasktracker-api-botc.onrender.com/health
 
-A Spring Boot version of the same API is available at [tasktracker-spring](https://github.com/alikassem877/tasktracker-spring).
+A separate full-stack implementation using Spring Boot, Angular, and PostgreSQL is available at [tasktracker-spring](https://github.com/alikassem877/tasktracker-spring).
 
 ## Features
 
